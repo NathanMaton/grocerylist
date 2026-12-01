@@ -11,12 +11,10 @@ import WelcomeScreen from "./components/WelcomeScreen";
 import GroceryList from "./components/GroceryList";
 import SharedLists from "./components/SharedLists";
 import MyLists from "./components/MyLists";
-import { GroceryItem } from "./types/groceryTypes"; // Import the GroceryItem interface
 
 const App: React.FC = () => {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState<GroceryItem[]>([]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
@@ -42,7 +40,7 @@ const App: React.FC = () => {
                 <Route path="/my-lists" element={<MyLists />} />
                 <Route 
                   path="/grocery-list/:listId" 
-                  element={<GroceryList items={items} setItems={setItems} />} 
+                  element={<GroceryList />}
                 />
                 <Route path="/shared-lists" element={<SharedLists />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

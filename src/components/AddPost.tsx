@@ -12,6 +12,7 @@ const AddPost: React.FC = () => {
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
@@ -33,8 +34,9 @@ const AddPost: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage('');
     if (text.trim() === "" && !image) {
-      alert("Please add some text or an image to your post.");
+      setMessage("Please add some text or an image to your post.");
       return;
     }
 
@@ -42,7 +44,7 @@ const AddPost: React.FC = () => {
     const auth = getAuth();
     const user = auth.currentUser;
     if (!user) {
-      alert("You must be logged in to create a post.");
+      setMessage("You must be logged in to create a post.");
       setIsSubmitting(false);
       return;
     }
@@ -69,7 +71,7 @@ const AddPost: React.FC = () => {
       navigate("/profile");
     } catch (error) {
       console.error("Error creating post:", error);
-      alert(`Failed to create post. Error: ${error instanceof Error ? error.message : String(error)}`);
+      setMessage("Failed to create post. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -80,6 +82,7 @@ const AddPost: React.FC = () => {
       <NavigationMenu />
       <h2 className="text-3xl font-bold mb-6 text-center text-gray-800">Create a New Post</h2>
       <form onSubmit={handleSubmit} className="space-y-6">
+        {message && <p role="alert" className="text-red-700">{message}</p>}
         <div className="relative">
           <textarea
             value={text}

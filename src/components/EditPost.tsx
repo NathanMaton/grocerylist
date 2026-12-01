@@ -17,10 +17,12 @@ const EditPost: React.FC<EditPostProps> = ({ postId, initialText, initialImageUr
   const [imageUrl, setImageUrl] = useState(initialImageUrl);
   const [newImage, setNewImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(initialImageUrl);
+  const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage('');
     try {
       const updateData: { text: string; imageUrl?: string | null } = { text };
       
@@ -44,7 +46,7 @@ const EditPost: React.FC<EditPostProps> = ({ postId, initialText, initialImageUr
       onClose();
     } catch (error) {
       console.error('Error updating post:', error);
-      alert('Failed to update post. Please try again.');
+      setMessage('Failed to update post. Please try again.');
     }
   };
 
@@ -70,6 +72,7 @@ const EditPost: React.FC<EditPostProps> = ({ postId, initialText, initialImageUr
       <div className="bg-white p-5 rounded-lg shadow-xl w-full max-w-md">
         <h2 className="text-2xl font-bold mb-6 text-center text-gray-800">Edit Post</h2>
         <form onSubmit={handleSubmit} className="space-y-6">
+          {message && <p role="alert" className="text-red-700">{message}</p>}
           <div className="relative">
             <textarea
               value={text}

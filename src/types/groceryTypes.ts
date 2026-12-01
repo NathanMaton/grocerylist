@@ -2,6 +2,9 @@ export interface GroceryItem {
   id: string;
   name: string;
   checked: boolean;
+  quantity?: string;
+  unit?: string;
+  note?: string;
 }
 
 export interface GroceryListData {

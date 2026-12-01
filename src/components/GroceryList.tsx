@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, query, where, onSnapshot, updateDoc, doc, deleteDoc, getDocs, getDoc } from 'firebase/firestore';
+import { collection, addDoc, query, where, onSnapshot, updateDoc, doc, deleteDoc, getDocs, getDoc, arrayUnion } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { PlusCircle, Trash2, Check, X, Share2, Edit } from 'lucide-react';
 import NavigationMenu from './NavigationMenu';
@@ -125,13 +125,15 @@ const GroceryList: React.FC<GroceryListProps> = ({ items, setItems }) => {
         return;
       }
 
-      const updatedSharedWith = [...listData.sharedWith, sharedUserId];
-
       await updateDoc(doc(db, 'groceryLists', listData.id), {
-        sharedWith: updatedSharedWith
+        sharedWith: arrayUnion(sharedUserId)
       });
 
-      setListData({ ...listData, sharedWith: updatedSharedWith });
+      setListData(current =>
+        current?.id === listData.id && !current.sharedWith.includes(sharedUserId)
+          ? { ...current, sharedWith: [...current.sharedWith, sharedUserId] }
+          : current
+      );
       setShareEmail('');
       alert('List shared successfully');
     } catch (error) {

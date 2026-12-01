@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Out of Broccoli</string>
+    <string name="title_activity_main">Out of Broccoli</string>
+    <string name="package_name">com.nathanmaton.grocerylist</string>
+    <string name="custom_url_scheme">com.nathanmaton.grocerylist</string>
+</resources>

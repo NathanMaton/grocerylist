@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "type": "module",
   "description": "React TypeScript on Replit, using Vite bundler",
+  "workspaces": ["mobile"],
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:debug": "npm run debug --workspace mobile",
+    "android:release": "npm run release --workspace mobile",
+    "android:test": "node --test mobile/build-android.test.cjs"
   },
   "keywords": [],
   "author": "",

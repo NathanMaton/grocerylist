@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
-import { auth, db } from "../firebase";
+import { ensureUserProfile } from "../ensureUserProfile";
 import { signInWithGoogle } from "../googleAuth";
 
 const GoogleSignInButton: React.FC<{ className: string }> = ({ className }) => {
@@ -15,16 +14,7 @@ const GoogleSignInButton: React.FC<{ className: string }> = ({ className }) => {
     setError("");
     try {
       const { user } = await signInWithGoogle();
-      const userDocRef = doc(db, "users", user.uid);
-      const userDoc = await getDoc(userDocRef);
-      if (!userDoc.exists()) {
-        await setDoc(userDocRef, {
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL,
-          lastListId: null,
-        });
-      }
+      await ensureUserProfile(user);
       navigate("/");
     } catch {
       const isUnconfigured = Capacitor.getPlatform() === "android" &&

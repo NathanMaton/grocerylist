@@ -1,4 +1,4 @@
-import { deleteUser, User } from "firebase/auth";
+import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, User } from "firebase/auth";
 import {
   arrayRemove,
   collection,
@@ -30,8 +30,12 @@ async function deleteDocuments(user: User, documents: DocumentReference[]) {
   }
 }
 
-export async function deleteAccount(user: User) {
-  await verifyGoogleAccount(user);
+export async function deleteAccount(user: User, password?: string) {
+  if (password !== undefined && user.email) {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  } else {
+    await verifyGoogleAccount(user);
+  }
   ensureSameUser(user);
 
   const [lists, sharedLists, posts] = await Promise.all([

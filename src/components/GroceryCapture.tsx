@@ -3,7 +3,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { Mic, ScanBarcode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { lookupProduct } from '../barcodeProduct';
+import { expandUpcE, lookupProduct } from '../barcodeProduct';
 import { parseItem, splitVoiceItems } from '../groceryEntry';
 
 type WebSpeech = {
@@ -18,7 +18,7 @@ type BrowserCapabilities = Window & {
   SpeechRecognition?: new () => WebSpeech;
   webkitSpeechRecognition?: new () => WebSpeech;
   BarcodeDetector?: new (options: { formats: string[] }) => {
-    detect: (video: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+    detect: (video: HTMLVideoElement) => Promise<{ rawValue: string; format: string }[]>;
   };
 };
 
@@ -41,7 +41,7 @@ async function scanInBrowser(video: HTMLVideoElement, signal: AbortSignal) {
     while (!signal.aborted && Date.now() < deadline) {
       if (video.readyState >= 2) {
         const [match] = await detector.detect(video);
-        if (match) return match.rawValue;
+        if (match) return match.format === 'upc_e' ? expandUpcE(match.rawValue) ?? '' : match.rawValue;
       }
       await new Promise(resolve => setTimeout(resolve, 150));
     }
@@ -122,7 +122,10 @@ export default function GroceryCapture({ disabled, onItems }: {
             return;
           }
           const result = await BarcodeScanner.scan({ formats, autoZoom: true });
-          code = result.barcodes[0]?.rawValue ?? '';
+          const barcode = result.barcodes[0];
+          code = barcode?.format === BarcodeFormat.UpcE
+            ? expandUpcE(barcode.rawValue ?? '') ?? ''
+            : barcode?.rawValue ?? '';
         } else {
           code = video.current ? await scanInBrowser(video.current, signal) : '';
         }

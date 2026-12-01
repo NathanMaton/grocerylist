@@ -1,3 +1,12 @@
+export function expandUpcE(code: string): string | null {
+  if (!/^[01]\d{7}$/.test(code)) return null;
+  const [system, a, b, c, d, e, selector, check] = code;
+  if ('012'.includes(selector)) return `${system}${a}${b}${selector}0000${c}${d}${e}${check}`;
+  if (selector === '3') return `${system}${a}${b}${c}00000${d}${e}${check}`;
+  if (selector === '4') return `${system}${a}${b}${c}${d}00000${e}${check}`;
+  return `${system}${a}${b}${c}${d}${e}0000${selector}${check}`;
+}
+
 export async function lookupProduct(code: string, signal?: AbortSignal, request = fetch): Promise<string | null> {
   if (!/^\d{8,14}$/.test(code)) return null;
   const response = await request(

@@ -1,5 +1,20 @@
 import { expect, it, vi } from 'vitest';
-import { lookupProduct } from './barcodeProduct';
+import { expandUpcE, lookupProduct } from './barcodeProduct';
+
+it.each([
+  ['04252614', '042100005264'],
+  ['01234531', '012300000451'],
+  ['01234543', '012340000053'],
+  ['01234565', '012345000065'],
+])('expands UPC-E %s to UPC-A %s', (compressed, expanded) => {
+  expect(expandUpcE(compressed)).toBe(expanded);
+});
+
+it('rejects missing or invalid UPC-E input', () => {
+  expect(expandUpcE('')).toBeNull();
+  expect(expandUpcE('24252614')).toBeNull();
+  expect(expandUpcE('0425261')).toBeNull();
+});
 
 it('preserves the UPC exactly and reads the Open Food Facts product name', async () => {
   const request = vi.fn(async () => new Response(JSON.stringify({

@@ -22,6 +22,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <footer className="bg-gray-100">
         <div className="container mx-auto px-4 py-4 text-center text-gray-600">
           © 2024 Out of Broccoli. All rights reserved.
+          <a href="/privacy.html" className="ml-2 underline">Privacy policy</a>
         </div>
       </footer>
     </div>

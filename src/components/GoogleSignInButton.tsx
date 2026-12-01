@@ -1,30 +1,9 @@
 import React, { useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
-
-async function signInWithGoogle() {
-  if (Capacitor.getPlatform() !== "android") {
-    return signInWithPopup(auth, new GoogleAuthProvider());
-  }
-
-  const webClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID;
-  if (!webClientId?.endsWith(".apps.googleusercontent.com")) {
-    throw new Error("Google sign-in has not been configured for this Android build.");
-  }
-
-  const { SocialLogin } = await import("@capgo/capacitor-social-login");
-  await SocialLogin.initialize({
-    google: { webClientId, mode: "online", skipAuthOnlyAuthorizationAfterSignIn: true },
-  });
-  const { result } = await SocialLogin.login({ provider: "google", options: {} });
-  if (result.responseType !== "online" || !result.idToken) {
-    throw new Error("Google did not provide a sign-in credential.");
-  }
-  return signInWithCredential(auth, GoogleAuthProvider.credential(result.idToken));
-}
+import { signInWithGoogle } from "../googleAuth";
 
 const GoogleSignInButton: React.FC<{ className: string }> = ({ className }) => {
   const navigate = useNavigate();

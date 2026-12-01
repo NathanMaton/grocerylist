@@ -15,6 +15,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Home, PlusSquare, LogOut, Edit } from "lucide-react";
 import EditPost from "./EditPost";
 import NavigationMenu from "./NavigationMenu";
+import { deleteAccount } from "../deleteAccount";
 
 interface Post {
   id: string;
@@ -28,6 +29,9 @@ const Profile: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
+  const [confirmDeletion, setConfirmDeletion] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletionError, setDeletionError] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,6 +89,19 @@ const Profile: React.FC = () => {
     setPosts(posts.map(p => p.id === editingPost?.id ? { ...p, text: newText, imageUrl: newImageUrl } : p));
   };
 
+  const handleDeleteAccount = async () => {
+    if (!user || deleting) return;
+    setDeletionError("");
+    setDeleting(true);
+    try {
+      await deleteAccount(user);
+      navigate("/", { replace: true });
+    } catch {
+      setDeletionError("We could not finish deleting your account. Try again or contact support.");
+      setDeleting(false);
+    }
+  };
+
   if (!user) {
     return (
       <div className="profile p-4">
@@ -104,6 +121,25 @@ const Profile: React.FC = () => {
     <div className="profile p-4 max-w-2xl mx-auto">
       <NavigationMenu />
       <h1 className="text-2xl font-bold mb-6">My Profile</h1>
+      <section className="mb-6 rounded border p-4" aria-labelledby="account-heading">
+        <h2 id="account-heading" className="text-lg font-semibold">Account</h2>
+        {confirmDeletion ? (
+          <>
+            <p className="my-2">This permanently deletes your Out of Broccoli account, lists you own and their items, and your profile posts and photos. Lists owned by others are not deleted. You will be asked to verify your Google account first.</p>
+            <button type="button" onClick={() => setConfirmDeletion(false)} disabled={deleting} className="mr-3 p-2">
+              Cancel
+            </button>
+            <button type="button" onClick={handleDeleteAccount} disabled={deleting} className="rounded bg-red-700 p-2 text-white">
+              {deleting ? "Deleting…" : "Verify and delete permanently"}
+            </button>
+            {deletionError && <p role="alert" className="mt-2 text-red-700">{deletionError}</p>}
+          </>
+        ) : (
+          <button type="button" onClick={() => { setDeletionError(""); setConfirmDeletion(true); }} className="py-2 text-red-700">
+            Delete account
+          </button>
+        )}
+      </section>
       <div className="mx-auto max-w-2xl">
         <h3 className="text-xl font-semibold mb-4">Your Posts</h3>
         {posts.length === 0 ? (

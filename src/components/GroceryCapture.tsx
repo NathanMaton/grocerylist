@@ -3,7 +3,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { BarcodeFormat, BarcodeScanner } from '@capacitor-mlkit/barcode-scanning';
 import { Mic, ScanBarcode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { expandUpcE, lookupProduct } from '../barcodeProduct';
+import { lookupScannedProduct } from '../barcodeProduct';
 import { parseItem, splitVoiceItems } from '../groceryEntry';
 
 type WebSpeech = {
@@ -28,24 +28,23 @@ const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 const formats = [BarcodeFormat.Ean13, BarcodeFormat.Ean8, BarcodeFormat.UpcA, BarcodeFormat.UpcE];
 
 async function scanInBrowser(video: HTMLVideoElement, signal: AbortSignal) {
-  if (!browser.BarcodeDetector) return '';
+  if (!browser.BarcodeDetector) return;
   const detector = new browser.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
   const stop = () => stream.getTracks().forEach(track => track.stop());
   signal.addEventListener('abort', stop, { once: true });
   try {
-    if (signal.aborted) return '';
+    if (signal.aborted) return;
     video.srcObject = stream;
     await video.play();
     const deadline = Date.now() + 30000;
     while (!signal.aborted && Date.now() < deadline) {
       if (video.readyState >= 2) {
         const [match] = await detector.detect(video);
-        if (match) return match.format === 'upc_e' ? expandUpcE(match.rawValue) ?? '' : match.rawValue;
+        if (match) return { code: match.rawValue, upcE: match.format === 'upc_e' };
       }
       await new Promise(resolve => setTimeout(resolve, 150));
     }
-    return '';
   } finally {
     stop();
     if (video.srcObject === stream) video.srcObject = null;
@@ -112,7 +111,7 @@ export default function GroceryCapture({ disabled, onItems }: {
     setMessage(kind === 'barcode' ? 'Aim the camera at a product barcode.' : 'Listening… Say items such as “milk and eggs.”');
     try {
       if (kind === 'barcode') {
-        let code: string;
+        let scan: { code: string; upcE: boolean } | undefined;
         if (android) {
           const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
           if (signal.aborted) return;
@@ -123,19 +122,17 @@ export default function GroceryCapture({ disabled, onItems }: {
           }
           const result = await BarcodeScanner.scan({ formats, autoZoom: true });
           const barcode = result.barcodes[0];
-          code = barcode?.format === BarcodeFormat.UpcE
-            ? expandUpcE(barcode.rawValue ?? '') ?? ''
-            : barcode?.rawValue ?? '';
-        } else {
-          code = video.current ? await scanInBrowser(video.current, signal) : '';
+          if (barcode?.rawValue) scan = { code: barcode.rawValue, upcE: barcode.format === BarcodeFormat.UpcE };
+        } else if (video.current) {
+          scan = await scanInBrowser(video.current, signal);
         }
         if (signal.aborted) return;
-        if (!code) {
+        if (!scan?.code) {
           setMessage('No barcode found. Try again or enter the item manually.');
           return;
         }
         setMessage('Looking up the barcode in Open Food Facts…');
-        const name = await lookupProduct(code, signal);
+        const name = await lookupScannedProduct(scan.code, scan.upcE, signal);
         if (signal.aborted) return;
         if (!name) {
           setMessage('Product not found in Open Food Facts. You can enter it manually.');

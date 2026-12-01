@@ -21,3 +21,12 @@ export async function lookupProduct(code: string, signal?: AbortSignal, request 
   }
   return null;
 }
+
+export async function lookupScannedProduct(code: string, upcE: boolean, signal?: AbortSignal, request = fetch) {
+  const expanded = upcE ? expandUpcE(code) : null;
+  if (expanded) {
+    const name = await lookupProduct(expanded, signal, request);
+    if (name || signal?.aborted) return name;
+  }
+  return lookupProduct(code, signal, request);
+}

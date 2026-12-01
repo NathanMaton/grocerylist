@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { expandUpcE, lookupProduct } from './barcodeProduct';
+import { expandUpcE, lookupProduct, lookupScannedProduct } from './barcodeProduct';
 
 it.each([
   ['04252614', '042100005264'],
@@ -14,6 +14,30 @@ it('rejects missing or invalid UPC-E input', () => {
   expect(expandUpcE('')).toBeNull();
   expect(expandUpcE('24252614')).toBeNull();
   expect(expandUpcE('0425261')).toBeNull();
+});
+
+it('tries the expanded UPC-A first and falls back to the scanned UPC-E', async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ product: { product_name: 'Milk' } })));
+  await expect(lookupScannedProduct('04252614', true, undefined, request)).resolves.toBe('Milk');
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[0][0]).toContain('/042100005264.json');
+  expect(request.mock.calls[1][0]).toContain('/04252614.json');
+});
+
+it('does not look up the raw UPC-E if the expanded code matches', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ product: { product_name: 'Milk' } })));
+  await expect(lookupScannedProduct('04252614', true, undefined, request)).resolves.toBe('Milk');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0]).toContain('/042100005264.json');
+});
+
+it('queries an EAN-8 without expanding it and propagates lookup errors', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }));
+  await expect(lookupScannedProduct('04252614', false, undefined, request)).rejects.toThrow('Open Food Facts is unavailable.');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0]).toContain('/04252614.json');
 });
 
 it('preserves the UPC exactly and reads the Open Food Facts product name', async () => {

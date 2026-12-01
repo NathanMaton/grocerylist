@@ -76,7 +76,7 @@ async function listenInBrowser(signal: AbortSignal) {
 
 export default function GroceryCapture({ disabled, onItems }: {
   disabled: boolean;
-  onItems: (items: ReturnType<typeof parseItem>[]) => Promise<boolean | undefined>;
+  onItems: (items: ReturnType<typeof parseItem>[]) => void;
 }) {
   const [canScan, setCanScan] = useState(!android && !!browser.BarcodeDetector && !!navigator.mediaDevices?.getUserMedia);
   const [canSpeak, setCanSpeak] = useState(!android && !!Speech);
@@ -142,7 +142,7 @@ export default function GroceryCapture({ disabled, onItems }: {
           return;
         }
         setMessage('');
-        await submit.current([{ name }]);
+        submit.current([{ name }]);
       } else {
         let transcript: string;
         if (android) {
@@ -169,7 +169,7 @@ export default function GroceryCapture({ disabled, onItems }: {
           return;
         }
         setMessage('');
-        await submit.current(items);
+        submit.current(items);
       }
     } catch (error) {
       if (!signal.aborted) {

@@ -21,7 +21,7 @@ const historyStorage = {
 function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   const navigate = useNavigate();
   const creation = useRef<ReturnType<typeof addDoc>>();
-  const addLock = useRef(false);
+  const queuedItems = useRef(new Map<string, GroceryItem>());
   const [list, setList] = useState<GroceryListData>();
   const [loadError, setLoadError] = useState('');
   const [items, setItems] = useState<GroceryItem[]>([]);
@@ -32,7 +32,6 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   const [editingItem, setEditingItem] = useState<string>();
   const [newListName, setNewListName] = useState<string>();
   const [renaming, setRenaming] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<Notice>();
 
   useEffect(() => {
@@ -74,6 +73,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     void updateDoc(doc(db, 'users', uid), { lastListId: list.id }).catch(() => {});
     const itemsQuery = query(collection(db, 'groceryItems'), where('listId', '==', list.id));
     return onSnapshot(itemsQuery, snapshot => {
+      for (const item of snapshot.docs) queuedItems.current.delete(item.id);
       setItems(snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as GroceryItem));
       setItemsReady(true);
     }, () => {
@@ -82,50 +82,54 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     });
   }, [list?.id, uid]);
 
-  const addItems = async (details: ItemDetails[]) => {
-    if (!list || !details.length || addLock.current) return;
-    addLock.current = true;
-    setAdding(true);
-    setNotice(undefined);
+  const addItems = (details: ItemDetails[]) => {
+    if (!list || !details.length) return false;
+    const ids: string[] = [];
+    const reportFailure = () => {
+      for (const id of ids) queuedItems.current.delete(id);
+      const text = details.length === 1 ? `Could not add ${details[0].name}. Please try again.` : 'Could not add items. Please try again.';
+      setNotice({ text, error: true });
+    };
     try {
       const batch = writeBatch(db);
       for (const item of details) {
-        batch.set(doc(collection(db, 'groceryItems')), { ...item, checked: false, listId: list.id });
+        const ref = doc(collection(db, 'groceryItems'));
+        const data = { ...item, checked: false };
+        batch.set(ref, { ...data, listId: list.id });
+        ids.push(ref.id);
+        queuedItems.current.set(ref.id, { ...data, id: ref.id });
       }
-      await batch.commit();
+      void batch.commit().catch(reportFailure);
       const updatedHistory = recordHistory(history, details.map(item => item.name));
       setHistory(updatedHistory);
       saveHistory(historyStorage, uid, updatedHistory);
-      setNotice({ text: details.length === 1 ? `Added ${details[0].name}.` : `Added ${details.length} items.` });
+      setNotice({ text: details.length === 1 ? `Added ${details[0].name} to this list.` : `Added ${details.length} items to this list.` });
       return true;
     } catch {
-      setNotice({ text: 'Could not add items. Please try again.', error: true });
+      reportFailure();
       return false;
-    } finally {
-      addLock.current = false;
-      setAdding(false);
     }
   };
 
-  const submitItem = async (event: FormEvent) => {
+  const submitItem = (event: FormEvent) => {
     event.preventDefault();
     if (!newItem.trim()) {
       setNotice({ text: 'Enter an item to add.', error: true });
       return;
     }
-    if (await addItems([parseItem(newItem)])) {
+    if (addItems([parseItem(newItem)])) {
       setNewItem('');
       setShowSuggestions(false);
     }
   };
 
   const addStaples = (names: readonly string[]) => {
-    const missing = missingStaples(names, items);
+    const missing = missingStaples(names, [...items, ...queuedItems.current.values()]);
     if (!missing.length) {
       setNotice({ text: 'All of these items are already on your To Buy list.' });
       return;
     }
-    void addItems(missing.map(name => ({ name })));
+    addItems(missing.map(name => ({ name })));
   };
 
   const saveItem = async (id: string, details: ItemDetails) => {
@@ -198,7 +202,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
 
   const suggestions = showSuggestions ? findSuggestions(newItem, history) : [];
   const frequent = frequentItems(history);
-  const writeDisabled = adding || !itemsReady;
+  const writeDisabled = !itemsReady;
 
   return (
     <div className="mx-auto mt-10 max-w-md p-4">
@@ -234,7 +238,6 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
                 value={newItem}
                 onFocus={() => setShowSuggestions(true)}
                 onChange={event => { setNewItem(event.target.value); setShowSuggestions(true); }}
-                readOnly={adding}
                 onKeyDown={event => { if (event.key === 'Escape') setShowSuggestions(false); }}
                 className="min-w-0 flex-1 rounded-l border p-2"
                 placeholder="Add an item (e.g. 2 lb apples)"
@@ -245,8 +248,8 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
               <ul aria-label="Suggested items" className="rounded border bg-white">
                 {suggestions.map(({ name, category }) => (
                   <li key={name} className="border-b last:border-b-0">
-                    <button type="button" disabled={writeDisabled} onMouseDown={event => event.preventDefault()} className="flex w-full justify-between gap-2 p-2 text-left hover:bg-blue-50" onClick={async () => {
-                      if (await addItems([{ ...parseItem(newItem), name }])) {
+                    <button type="button" disabled={writeDisabled} onMouseDown={event => event.preventDefault()} className="flex w-full justify-between gap-2 p-2 text-left hover:bg-blue-50" onClick={() => {
+                      if (addItems([{ ...parseItem(newItem), name }])) {
                         setNewItem('');
                         setShowSuggestions(false);
                       }

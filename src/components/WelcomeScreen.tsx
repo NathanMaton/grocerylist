@@ -1,38 +1,9 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { signInWithPopup, GoogleAuthProvider } from "firebase/auth";
-import { auth, db } from "../firebase";
-import { doc, setDoc, getDoc } from "firebase/firestore";
 import { ShoppingCart, Users, CheckSquare, ChevronRight } from 'lucide-react';
 import logo from '../assets/logo.png'; // Import the logo
+import GoogleSignInButton from './GoogleSignInButton';
 
 const WelcomeScreen: React.FC = () => {
-  const navigate = useNavigate();
-
-  const handleGoogleSignIn = async () => {
-    try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-
-      const userDocRef = doc(db, "users", user.uid);
-      const userDoc = await getDoc(userDocRef);
-
-      if (!userDoc.exists()) {
-        await setDoc(userDocRef, {
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL,
-          lastListId: null,
-        });
-      }
-
-      navigate("/");
-    } catch (error) {
-      console.error("Error signing in with Google:", error);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-400 via-blue-400 to-purple-500 flex flex-col items-center justify-center p-4">
       <div className="max-w-4xl w-full bg-white rounded-lg shadow-2xl overflow-hidden">
@@ -47,17 +18,7 @@ const WelcomeScreen: React.FC = () => {
             <p className="text-gray-600 text-center mb-6">
               Simplify your shopping experience with our easy-to-use grocery list app.
             </p>
-            <button
-              onClick={handleGoogleSignIn}
-              className="w-full bg-blue-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center justify-center"
-            >
-              <img
-                src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-                alt="Google logo"
-                className="w-6 h-6 mr-2"
-              />
-              Sign in with Google
-            </button>
+            <GoogleSignInButton className="w-full bg-blue-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center justify-center" />
           </div>
           <div className="md:w-1/2 md:pl-8">
             <h2 className="text-2xl font-semibold mb-4 text-gray-800">Why choose Out of Broccoli?</h2>

@@ -16,12 +16,12 @@ const Home: React.FC = () => {
         if (userDoc.exists()) {
           const lastListId = userDoc.data().lastListId;
           if (lastListId) {
-            navigate(`/grocery-list/${lastListId}`);
+            navigate(`/grocery-list/${lastListId}`, { replace: true });
           } else {
-            navigate("/my-lists");
+            navigate("/my-lists", { replace: true });
           }
         } else {
-          navigate("/my-lists");
+          navigate("/my-lists", { replace: true });
         }
       }
     };

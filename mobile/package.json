@@ -1,0 +1,17 @@
+{
+  "name": "out-of-broccoli-android",
+  "private": true,
+  "scripts": {
+    "sync": "npm --prefix .. run build -- --mode android && cap sync android",
+    "debug": "node build-android.cjs",
+    "release": "node build-android.cjs --release"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capgo/capacitor-social-login": "8.7.13"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

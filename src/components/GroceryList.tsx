@@ -34,7 +34,7 @@ const GroceryList: React.FC<GroceryListProps> = ({ items, setItems }) => {
               createdAt: new Date(),
               sharedWith: []
             });
-            navigate(`/grocery-list/${newListRef.id}`);
+            navigate(`/grocery-list/${newListRef.id}`, { replace: true });
           } else if (listId) {
             // Fetch existing list
             const listDocRef = doc(db, 'groceryLists', listId);

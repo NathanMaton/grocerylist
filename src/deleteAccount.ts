@@ -1,5 +1,6 @@
 import { deleteUser, User } from "firebase/auth";
 import {
+  arrayRemove,
   collection,
   doc,
   DocumentReference,
@@ -33,13 +34,25 @@ export async function deleteAccount(user: User) {
   await verifyGoogleAccount(user);
   ensureSameUser(user);
 
-  const [lists, posts] = await Promise.all([
+  const [lists, sharedLists, posts] = await Promise.all([
     getDocsFromServer(query(collection(db, "groceryLists"), where("ownerId", "==", user.uid))),
+    getDocsFromServer(query(collection(db, "groceryLists"), where("sharedWith", "array-contains", user.uid))),
     getDocsFromServer(query(collection(db, "posts"), where("userId", "==", user.uid))),
   ]);
   const items = await Promise.all(lists.docs.map(list =>
     getDocsFromServer(query(collection(db, "groceryItems"), where("listId", "==", list.id)))
   ));
+
+  const ownedListIds = new Set(lists.docs.map(list => list.id));
+  const memberships = sharedLists.docs.filter(list => !ownedListIds.has(list.id));
+  for (let offset = 0; offset < memberships.length; offset += 500) {
+    ensureSameUser(user);
+    const batch = writeBatch(db);
+    for (const list of memberships.slice(offset, offset + 500)) {
+      batch.update(list.ref, { sharedWith: arrayRemove(user.uid) });
+    }
+    await batch.commit();
+  }
 
   for (const post of posts.docs) {
     const imageUrl = post.data().imageUrl;

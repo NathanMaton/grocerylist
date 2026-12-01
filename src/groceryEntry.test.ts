@@ -85,5 +85,6 @@ describe('starter lists and voice add', () => {
       { name: 'eggs' },
       { name: 'apples', quantity: '2,5', unit: 'lb' },
     ]);
+    expect(splitVoiceItems(',1,5 liters milk,eggs,3 rolls,')).toEqual(['1,5 liters milk', 'eggs', '3 rolls']);
   });
 });

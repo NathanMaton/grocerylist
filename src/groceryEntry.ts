@@ -80,7 +80,17 @@ const conjunctionKey = (name: string) => itemKey(name).replace(/\s*&\s*/g, ' and
 const compoundItems = new Set(catalog.map(item => conjunctionKey(item.name)).filter(name => name.includes(' and ')));
 
 export function splitVoiceItems(transcript: string) {
-  return transcript.split(/[;\n]|(?<!\d),|,(?!\d)/).flatMap(phrase => {
+  const phrases: string[] = [];
+  let startOfPhrase = 0;
+  for (let i = 0; i < transcript.length; i++) {
+    const character = transcript[i];
+    if (character !== ',' && character !== ';' && character !== '\n') continue;
+    if (character === ',' && /\d/.test(transcript.charAt(i - 1)) && /\d/.test(transcript.charAt(i + 1))) continue;
+    phrases.push(transcript.slice(startOfPhrase, i));
+    startOfPhrase = i + 1;
+  }
+  phrases.push(transcript.slice(startOfPhrase));
+  return phrases.flatMap(phrase => {
     const parts = phrase.trim().split(/(\s+\band\b\s+)/i);
     const items: string[] = [];
     for (let start = 0; start < parts.length; start += 2) {

@@ -5,6 +5,7 @@ import { Check, Edit, PlusCircle, Trash2, X } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { staples } from '../groceryCatalog';
 import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory, recordHistory, saveHistory } from '../groceryEntry';
+import { clearLastListIfCurrent } from '../lastGroceryList';
 import { GroceryItem, GroceryListData } from '../types/groceryTypes';
 import GroceryItemEditor from './GroceryItemEditor';
 import GrocerySharing from './GrocerySharing';
@@ -47,25 +48,51 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
       });
       return () => { active = false; };
     }
-    return onSnapshot(doc(db, 'groceryLists', listId), snapshot => {
+    let active = true;
+    let leaving = false;
+    const leaveUnavailableList = async () => {
+      if (leaving) return;
+      leaving = true;
+      setList(undefined);
+      setLoadError('');
+      try {
+        await clearLastListIfCurrent(db, uid, listId);
+      } catch {
+        // A profile write failure should not leave the user on an inaccessible list.
+      } finally {
+        if (active) navigate('/my-lists', { replace: true });
+      }
+    };
+    const unsubscribe = onSnapshot(doc(db, 'groceryLists', listId), { includeMetadataChanges: true }, snapshot => {
+      if (leaving) return;
       if (!snapshot.exists()) {
         setList(undefined);
-        setLoadError('List not found.');
+        if (!snapshot.metadata.fromCache) void leaveUnavailableList();
+        else setLoadError('Could not open this list from the cache. Reconnect to try again.');
         return;
       }
       const data = snapshot.data() as GroceryListData;
       const sharedWith = data.sharedWith ?? [];
       if (data.ownerId !== uid && !sharedWith.includes(uid)) {
         setList(undefined);
-        setLoadError("You don't have permission to view this list.");
+        if (!snapshot.metadata.fromCache) void leaveUnavailableList();
+        else setLoadError('Could not verify access to this list from the cache. Reconnect to try again.');
         return;
       }
       setLoadError('');
       setList({ ...data, id: snapshot.id, sharedWith });
-    }, () => {
-      setList(undefined);
-      setLoadError('Could not open this list. Check that you still have access and try again.');
+    }, error => {
+      if (error.code === 'permission-denied' || error.code === 'not-found') {
+        void leaveUnavailableList();
+      } else {
+        setList(undefined);
+        setLoadError('Could not open this list. Check that you still have access and try again.');
+      }
     });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [listId, uid, navigate]);
 
   useEffect(() => {

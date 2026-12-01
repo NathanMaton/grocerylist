@@ -39,7 +39,7 @@ async function main() {
   const sync = spawnSync(process.execPath, [process.env.npm_execpath, 'run', 'sync'], {
     cwd: __dirname,
     stdio: 'inherit',
-    env
+    env: { ...env, NODE_ENV: 'production' }
   });
   if (sync.error) throw sync.error;
   if (sync.status !== 0) return sync.status ?? 1;

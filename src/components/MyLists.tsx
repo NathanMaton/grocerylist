@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { Link, useNavigate } from 'react-router-dom';
 import NavigationMenu from './NavigationMenu';
 import { Trash2 } from 'lucide-react';
+import { deleteGroceryList } from '../deleteGroceryList';
 
 interface GroceryListData {
   id: string;
@@ -35,7 +36,7 @@ const MyLists: React.FC = () => {
   const deleteList = async (listId: string) => {
     if (window.confirm('Are you sure you want to delete this list?')) {
       try {
-        await deleteDoc(doc(db, 'groceryLists', listId));
+        await deleteGroceryList(listId);
         setLists(lists.filter(list => list.id !== listId));
       } catch (error) {
         console.error('Error deleting list:', error);

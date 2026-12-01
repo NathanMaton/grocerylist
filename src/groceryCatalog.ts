@@ -5,6 +5,7 @@ const categories = {
   Bakery: 'Bagels|Baguette|Bread|Brioche|Croissants|Dinner rolls|English muffins|Hamburger buns|Hot dog buns|Pita|Sourdough|Tortillas|Whole wheat bread',
   Pantry: 'Almonds|Apple cider vinegar|Baking powder|Baking soda|Barbecue sauce|Basmati rice|Black beans|Black pepper|Brown rice|Brown sugar|Canned corn|Canned tomatoes|Canned tuna|Cashews|Cereal|Chicken broth|Chickpeas|Chocolate chips|Cinnamon|Coconut milk|Cooking spray|Cornstarch|Crackers|Cumin|Dried fruit|Flour|Granola|Honey|Hot sauce|Ketchup|Kidney beans|Lentils|Macaroni|Maple syrup|Mayonnaise|Mustard|Oats|Olive oil|Olives|Pancake mix|Paprika|Pasta|Pasta sauce|Peanut butter|Pecans|Pickles|Pinto beans|Popcorn|Quinoa|Raisins|Rice|Salsa|Salt|Sesame oil|Soy sauce|Spaghetti|Sugar|Taco seasoning|Tomato paste|Trail mix|Vanilla extract|Vegetable broth|Vegetable oil|Walnuts|White vinegar',
   Frozen: 'Frozen berries|Frozen broccoli|Frozen corn|Frozen fries|Frozen meals|Frozen peas|Frozen pizza|Frozen spinach|Frozen waffles|Ice cream',
+  'Prepared foods': 'Mac & cheese|Fish and chips|Soup',
   Drinks: 'Apple juice|Coffee|Coffee creamer|Cranberry juice|Green tea|Lemonade|Orange juice|Sparkling water|Tea|Water',
   'Household & pets': 'Aluminum foil|Cat food|Dish soap|Dishwasher tablets|Dog food|Freezer bags|Laundry detergent|Paper towels|Parchment paper|Plastic wrap|Sponges|Toilet paper|Trash bags',
 };

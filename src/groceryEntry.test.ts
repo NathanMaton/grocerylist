@@ -68,4 +68,22 @@ describe('starter lists and voice add', () => {
     ]);
     expect(splitVoiceItems(' , ;; ')).toEqual([]);
   });
+
+  it('preserves catalog names with conjunctions within spoken lists', () => {
+    expect(splitVoiceItems('milk and mac and cheese and fish and chips, eggs')).toEqual([
+      'milk', 'mac and cheese', 'fish and chips', 'eggs',
+    ]);
+    expect(splitVoiceItems('2 boxes Mac and Cheese and milk')).toEqual(['2 boxes Mac and Cheese', 'milk']);
+    expect(splitVoiceItems('mac & cheese')).toEqual(['mac & cheese']);
+  });
+
+  it('preserves decimal commas while parsing spoken amounts', () => {
+    const items = splitVoiceItems('1,5 liters milk, eggs and 2,5lb apples');
+    expect(items).toEqual(['1,5 liters milk', 'eggs', '2,5lb apples']);
+    expect(items.map(parseItem)).toEqual([
+      { name: 'milk', quantity: '1,5', unit: 'liters' },
+      { name: 'eggs' },
+      { name: 'apples', quantity: '2,5', unit: 'lb' },
+    ]);
+  });
 });

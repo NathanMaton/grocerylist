@@ -4,7 +4,7 @@ type History = { name: string; count: number }[];
 
 export const itemKey = (name: string) => name.trim().toLowerCase();
 const units = 'lbs?|pounds?|oz|ounces?|kgs?|kilograms?|g|grams?|ml|milliliters?|l|liters?|cups?|tbsp|tsp|gallons?|quarts?|pints?|cans?|bags?|boxes?|packs?|bottles?|dozen|bunch(?:es)?';
-const quantityPattern = /^(\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)(\s+|(?=[a-z]))(.+)$/i;
+const quantityPattern = /^(\d+ \d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)(\s+|(?=[a-z]))(.+)$/i;
 const unitPattern = new RegExp(`^(${units})\\s+(.+)$`, 'i');
 
 export function parseItem(input: string) {
@@ -76,6 +76,25 @@ export function missingStaples(names: readonly string[], items: { name: string; 
   });
 }
 
+const conjunctionKey = (name: string) => itemKey(name).replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ');
+const compoundItems = new Set(catalog.map(item => conjunctionKey(item.name)).filter(name => name.includes(' and ')));
+
 export function splitVoiceItems(transcript: string) {
-  return transcript.split(/[,;\n]|\s+\band\b\s+/i).map(text => text.trim()).filter(Boolean);
+  return transcript.split(/[;\n]|(?<!\d),|,(?!\d)/).flatMap(phrase => {
+    const parts = phrase.trim().split(/(\s+\band\b\s+)/i);
+    const items: string[] = [];
+    for (let start = 0; start < parts.length; start += 2) {
+      let name = parts[start];
+      for (let end = parts.length - 1; end > start; end -= 2) {
+        const candidate = parts.slice(start, end + 1).join('');
+        if (compoundItems.has(conjunctionKey(parseItem(candidate).name))) {
+          name = candidate;
+          start = end;
+          break;
+        }
+      }
+      if (name) items.push(name);
+    }
+    return items;
+  });
 }

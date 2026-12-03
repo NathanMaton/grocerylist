@@ -1,266 +1,325 @@
-import React, { useState, useEffect } from 'react';
-import { collection, addDoc, query, where, onSnapshot, updateDoc, doc, deleteDoc, getDocs, getDoc, arrayUnion } from 'firebase/firestore';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Check, Edit, PlusCircle, Trash2, X } from 'lucide-react';
 import { auth, db } from '../firebase';
-import { PlusCircle, Trash2, Check, X, Share2, Edit } from 'lucide-react';
+import { staples } from '../groceryCatalog';
+import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory, recordHistory, saveHistory } from '../groceryEntry';
+import { clearLastListIfCurrent } from '../lastGroceryList';
+import { GroceryItem, GroceryListData } from '../types/groceryTypes';
+import GroceryItemEditor from './GroceryItemEditor';
+import GrocerySharing from './GrocerySharing';
+import GroceryCapture from './GroceryCapture';
 import NavigationMenu from './NavigationMenu';
-import { useParams, useNavigate } from 'react-router-dom';
-import { GroceryItem, GroceryListData } from '../types/groceryTypes'; // Import the interfaces
 
-interface GroceryListProps {
-  items: GroceryItem[];
-  setItems: React.Dispatch<React.SetStateAction<GroceryItem[]>>;
-}
-
-const GroceryList: React.FC<GroceryListProps> = ({ items, setItems }) => {
-  const { listId } = useParams<{ listId?: string }>();
-  const navigate = useNavigate();
-  const [newItem, setNewItem] = useState('');
-  const [listData, setListData] = useState<GroceryListData | null>(null);
-  const [shareEmail, setShareEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [newListName, setNewListName] = useState('');
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const user = auth.currentUser;
-        if (user) {
-          if (listId === 'new') {
-            // Create a new list
-            const newListRef = await addDoc(collection(db, 'groceryLists'), {
-              name: 'New Grocery List',
-              ownerId: user.uid,
-              createdAt: new Date(),
-              sharedWith: []
-            });
-            navigate(`/grocery-list/${newListRef.id}`, { replace: true });
-          } else if (listId) {
-            // Fetch existing list
-            const listDocRef = doc(db, 'groceryLists', listId);
-            const listDocSnap = await getDoc(listDocRef);
-            
-            if (listDocSnap.exists()) {
-              const listData = listDocSnap.data() as GroceryListData;
-              if (listData.ownerId === user.uid || listData.sharedWith.includes(user.uid)) {
-                setListData({ ...listData, id: listDocSnap.id });
-                // Update the user's lastListId
-                await updateDoc(doc(db, 'users', user.uid), { lastListId: listId });
-              } else {
-                setError("You don't have permission to view this list.");
-                navigate('/my-lists');
-              }
-            } else {
-              setError("List not found.");
-              navigate('/my-lists');
-            }
-          }
-        } else {
-          console.error("No authenticated user");
-          setError("Please sign in to view or create a list.");
-        }
-      } catch (err) {
-        console.error("Error fetching or creating grocery list:", err);
-        setError(`Failed to load or create grocery list: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    };
-
-    fetchData();
-  }, [listId, navigate]);
-
-  useEffect(() => {
-    if (listData) {
-      console.log("Setting up listener for items in list:", listData.id);
-      const q = query(collection(db, 'groceryItems'), where('listId', '==', listData.id));
-      const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        const groceryItems: GroceryItem[] = [];
-        querySnapshot.forEach((doc) => {
-          groceryItems.push({ id: doc.id, ...doc.data() } as GroceryItem);
-        });
-        setItems(groceryItems); // This now uses the setItems from props
-        console.log("Updated items:", groceryItems);
-      });
-      return () => unsubscribe();
-    }
-  }, [listData?.id, setItems]); // Add setItems to the dependency array
-
-  const addItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newItem.trim() === '' || !listData) return;
-    await addDoc(collection(db, 'groceryItems'), {
-      name: newItem,
-      checked: false,
-      listId: listData.id,
-    });
-    setNewItem('');
-  };
-
-  const toggleItem = async (id: string, checked: boolean) => {
-    await updateDoc(doc(db, 'groceryItems', id), { checked: !checked });
-  };
-
-  const deleteItem = async (id: string) => {
-    await deleteDoc(doc(db, 'groceryItems', id));
-  };
-
-  const shareList = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shareEmail.trim() || !listData) return;
-
-    try {
-      const usersQuery = query(collection(db, 'users'), where('email', '==', shareEmail));
-      const userSnapshot = await getDocs(usersQuery);
-
-      if (userSnapshot.empty) {
-        alert('User not found. Make sure the email is correct and the user has signed in at least once.');
-        return;
-      }
-
-      const sharedUser = userSnapshot.docs[0];
-      const sharedUserId = sharedUser.id;
-
-      // Check if the list is already shared with this user
-      if (listData.sharedWith.includes(sharedUserId)) {
-        alert('This list is already shared with this user.');
-        return;
-      }
-
-      await updateDoc(doc(db, 'groceryLists', listData.id), {
-        sharedWith: arrayUnion(sharedUserId)
-      });
-
-      setListData(current =>
-        current?.id === listData.id && !current.sharedWith.includes(sharedUserId)
-          ? { ...current, sharedWith: [...current.sharedWith, sharedUserId] }
-          : current
-      );
-      setShareEmail('');
-      alert('List shared successfully');
-    } catch (error) {
-      console.error('Error sharing list:', error);
-      alert('Failed to share list. Please try again.');
-    }
-  };
-
-  const handleEditName = () => {
-    setIsEditingName(true);
-    setNewListName(listData?.name || '');
-  };
-
-  const handleSaveName = async () => {
-    if (!listData || newListName.trim() === '') return;
-
-    try {
-      await updateDoc(doc(db, 'groceryLists', listData.id), {
-        name: newListName.trim()
-      });
-      setListData({ ...listData, name: newListName.trim() });
-      setIsEditingName(false);
-    } catch (error) {
-      console.error('Error updating list name:', error);
-      alert('Failed to update list name. Please try again.');
-    }
-  };
-
-  const renderItems = (items: GroceryItem[], isChecked: boolean) => (
-    <ul>
-      {items.filter(item => item.checked === isChecked).map((item) => (
-        <li key={item.id} className="flex items-center justify-between p-2 border-b">
-          <span className={item.checked ? 'line-through' : ''}>{item.name}</span>
-          <div>
-            <button onClick={() => toggleItem(item.id, item.checked)} className="mr-2">
-              {item.checked ? <X size={20} /> : <Check size={20} />}
-            </button>
-            <button onClick={() => deleteItem(item.id)}>
-              <Trash2 size={20} />
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-
-  if (error) {
-    return (
-      <div className="max-w-md mx-auto mt-10 p-4">
-        <NavigationMenu />
-        <h2 className="text-2xl font-bold mb-6">Grocery List</h2>
-        <div className="text-red-500">{error}</div>
-        <button 
-          onClick={() => window.location.reload()} 
-          className="mt-4 bg-blue-500 text-white p-2 rounded"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!listData) {
-    return <div>Loading...</div>;
-  }
-
-  return (
-    <div className="max-w-md mx-auto mt-10 p-4">
-      <NavigationMenu />
-      <div className="flex items-center justify-between mb-6">
-        {isEditingName ? (
-          <div className="flex items-center">
-            <input
-              type="text"
-              value={newListName}
-              onChange={(e) => setNewListName(e.target.value)}
-              className="border rounded p-1 mr-2"
-            />
-            <button onClick={handleSaveName} className="bg-green-500 text-white p-1 rounded">
-              <Check size={20} />
-            </button>
-          </div>
-        ) : (
-          <h2 className="text-2xl font-bold">{listData.name}</h2>
-        )}
-        <button onClick={handleEditName} className="bg-blue-500 text-white p-2 rounded">
-          <Edit size={20} />
-        </button>
-      </div>
-      <form onSubmit={addItem} className="flex mb-4">
-        <input
-          type="text"
-          value={newItem}
-          onChange={(e) => setNewItem(e.target.value)}
-          className="flex-grow p-2 border rounded-l"
-          placeholder="Add new item"
-        />
-        <button type="submit" className="bg-blue-500 text-white p-2 rounded-r">
-          <PlusCircle size={24} />
-        </button>
-      </form>
-      
-      <h3 className="text-xl font-semibold mb-2">To Buy</h3>
-      {renderItems(items, false)}
-      
-      <h3 className="text-xl font-semibold mt-6 mb-2">Checked Off</h3>
-      <div className="bg-gray-100 p-4 rounded-lg">
-        {renderItems(items, true)}
-      </div>
-      
-      <form onSubmit={shareList} className="mt-6">
-        <h3 className="text-lg font-semibold mb-2">Share List</h3>
-        <div className="flex">
-          <input
-            type="email"
-            value={shareEmail}
-            onChange={(e) => setShareEmail(e.target.value)}
-            className="flex-grow p-2 border rounded-l"
-            placeholder="Enter email to share"
-          />
-          <button type="submit" className="bg-green-500 text-white p-2 rounded-r">
-            Share
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+type ItemDetails = Pick<GroceryItem, 'name' | 'quantity' | 'unit' | 'note'>;
+type Notice = { text: string; error?: boolean };
+const historyStorage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
 };
 
-export default GroceryList;
+function ListScreen({ listId, uid }: { listId: string; uid: string }) {
+  const navigate = useNavigate();
+  const creation = useRef<ReturnType<typeof addDoc>>();
+  const queuedItems = useRef(new Map<string, GroceryItem>());
+  const [list, setList] = useState<GroceryListData>();
+  const [loadError, setLoadError] = useState('');
+  const [items, setItems] = useState<GroceryItem[]>([]);
+  const [itemsReady, setItemsReady] = useState(false);
+  const [newItem, setNewItem] = useState('');
+  const [history, setHistory] = useState(() => readHistory(historyStorage, uid));
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [editingItem, setEditingItem] = useState<string>();
+  const [newListName, setNewListName] = useState<string>();
+  const [renaming, setRenaming] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+
+  useEffect(() => {
+    if (listId === 'new') {
+      let active = true;
+      creation.current ??= addDoc(collection(db, 'groceryLists'), {
+        name: 'New Grocery List', ownerId: uid, createdAt: new Date(), sharedWith: [],
+      });
+      creation.current.then(ref => {
+        if (active) navigate(`/grocery-list/${ref.id}`, { replace: true });
+      }).catch(() => {
+        if (active) setLoadError('Could not create the grocery list. Please try again.');
+      });
+      return () => { active = false; };
+    }
+    let active = true;
+    let leaving = false;
+    const leaveUnavailableList = async () => {
+      if (leaving) return;
+      leaving = true;
+      setList(undefined);
+      setLoadError('');
+      try {
+        await clearLastListIfCurrent(db, uid, listId);
+      } catch {
+        // A profile write failure should not leave the user on an inaccessible list.
+      } finally {
+        if (active) navigate('/my-lists', { replace: true });
+      }
+    };
+    const unsubscribe = onSnapshot(doc(db, 'groceryLists', listId), { includeMetadataChanges: true }, snapshot => {
+      if (leaving) return;
+      if (!snapshot.exists()) {
+        setList(undefined);
+        if (!snapshot.metadata.fromCache) void leaveUnavailableList();
+        else setLoadError('Could not open this list from the cache. Reconnect to try again.');
+        return;
+      }
+      const data = snapshot.data() as GroceryListData;
+      const sharedWith = data.sharedWith ?? [];
+      if (data.ownerId !== uid && !sharedWith.includes(uid)) {
+        setList(undefined);
+        if (!snapshot.metadata.fromCache) void leaveUnavailableList();
+        else setLoadError('Could not verify access to this list from the cache. Reconnect to try again.');
+        return;
+      }
+      setLoadError('');
+      setList({ ...data, id: snapshot.id, sharedWith });
+    }, error => {
+      if (error.code === 'permission-denied' || error.code === 'not-found') {
+        void leaveUnavailableList();
+      } else {
+        setList(undefined);
+        setLoadError('Could not open this list. Check that you still have access and try again.');
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [listId, uid, navigate]);
+
+  useEffect(() => {
+    if (!list?.id) return;
+    void updateDoc(doc(db, 'users', uid), { lastListId: list.id }).catch(() => {});
+    const itemsQuery = query(collection(db, 'groceryItems'), where('listId', '==', list.id));
+    return onSnapshot(itemsQuery, snapshot => {
+      for (const item of snapshot.docs) queuedItems.current.delete(item.id);
+      setItems(snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as GroceryItem));
+      setItemsReady(true);
+    }, () => {
+      setItemsReady(false);
+      setNotice({ text: 'Could not load the items in this list.', error: true });
+    });
+  }, [list?.id, uid]);
+
+  const addItems = (details: ItemDetails[]) => {
+    if (!list || !details.length) return false;
+    const ids: string[] = [];
+    const reportFailure = () => {
+      for (const id of ids) queuedItems.current.delete(id);
+      const text = details.length === 1 ? `Could not add ${details[0].name}. Please try again.` : 'Could not add items. Please try again.';
+      setNotice({ text, error: true });
+    };
+    try {
+      const batch = writeBatch(db);
+      for (const item of details) {
+        const ref = doc(collection(db, 'groceryItems'));
+        const data = { ...item, checked: false };
+        batch.set(ref, { ...data, listId: list.id });
+        ids.push(ref.id);
+        queuedItems.current.set(ref.id, { ...data, id: ref.id });
+      }
+      void batch.commit().catch(reportFailure);
+      const updatedHistory = recordHistory(history, details.map(item => item.name));
+      setHistory(updatedHistory);
+      saveHistory(historyStorage, uid, updatedHistory);
+      setNotice({ text: details.length === 1 ? `Added ${details[0].name} to this list.` : `Added ${details.length} items to this list.` });
+      return true;
+    } catch {
+      reportFailure();
+      return false;
+    }
+  };
+
+  const submitItem = (event: FormEvent) => {
+    event.preventDefault();
+    if (!newItem.trim()) {
+      setNotice({ text: 'Enter an item to add.', error: true });
+      return;
+    }
+    if (addItems([parseItem(newItem)])) {
+      setNewItem('');
+      setShowSuggestions(false);
+    }
+  };
+
+  const addStaples = (names: readonly string[]) => {
+    const missing = missingStaples(names, [...items, ...queuedItems.current.values()]);
+    if (!missing.length) {
+      setNotice({ text: 'All of these items are already on your To Buy list.' });
+      return;
+    }
+    addItems(missing.map(name => ({ name })));
+  };
+
+  const saveItem = async (id: string, details: ItemDetails) => {
+    await updateDoc(doc(db, 'groceryItems', id), {
+      name: details.name,
+      quantity: details.quantity || deleteField(),
+      unit: details.unit || deleteField(),
+      note: details.note || deleteField(),
+    });
+    setEditingItem(undefined);
+  };
+
+  const changeItem = async (item: GroceryItem, remove = false) => {
+    try {
+      const itemRef = doc(db, 'groceryItems', item.id);
+      if (remove) await deleteDoc(itemRef);
+      else await updateDoc(itemRef, { checked: !item.checked });
+    } catch {
+      setNotice({ text: remove ? 'Could not remove the item.' : 'Could not update the item.', error: true });
+    }
+  };
+
+  const saveName = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!list || !newListName?.trim()) {
+      setNotice({ text: 'Enter a list name.', error: true });
+      return;
+    }
+    setRenaming(true);
+    try {
+      await updateDoc(doc(db, 'groceryLists', list.id), { name: newListName.trim() });
+      setNewListName(undefined);
+      setNotice({ text: 'List name updated.' });
+    } catch {
+      setNotice({ text: 'Could not update the list name. Please try again.', error: true });
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const renderItems = (checked: boolean) => {
+    const section = items.filter(item => item.checked === checked);
+    if (!section.length) return <p className="text-sm text-gray-600">{checked ? 'Nothing checked off yet.' : 'Nothing to buy yet.'}</p>;
+    return (
+      <ul>
+        {section.map(item => (
+          <li key={item.id} className="border-b py-1">
+            {editingItem === item.id ? (
+              <GroceryItemEditor item={item} onSave={details => saveItem(item.id, details)} onCancel={() => setEditingItem(undefined)} />
+            ) : (
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setEditingItem(item.id)} aria-label={`Edit ${item.name}`} className="min-w-0 flex-1 break-words p-2 text-left">
+                  <span className={item.checked ? 'line-through' : ''}>{item.name}</span>
+                  {(item.quantity || item.unit) && <span className="ml-2 text-sm text-gray-600">{[item.quantity, item.unit].filter(Boolean).join(' ')}</span>}
+                  {item.note && <span className="block text-sm text-gray-600">{item.note}</span>}
+                </button>
+                <button type="button" onClick={() => changeItem(item)} className="p-2" aria-label={`${checked ? 'Uncheck' : 'Check off'} ${item.name}`}>
+                  {checked ? <X size={20} /> : <Check size={20} />}
+                </button>
+                <button type="button" onClick={() => changeItem(item, true)} className="p-2" aria-label={`Remove ${item.name}`}>
+                  <Trash2 size={20} />
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
+  const suggestions = showSuggestions ? findSuggestions(newItem, history) : [];
+  const frequent = frequentItems(history);
+  const writeDisabled = !itemsReady;
+
+  return (
+    <div className="mx-auto mt-10 max-w-md p-4">
+      <NavigationMenu />
+      {loadError ? (
+        <>
+          <p role="alert" className="text-red-700">{loadError}</p>
+          <button type="button" className="mt-4 rounded bg-blue-600 p-2 text-white" onClick={() => navigate('/my-lists')}>Back to My Lists</button>
+        </>
+      ) : !list ? <p role="status">Loading list…</p> : (
+        <>
+          <div className="mb-6 flex items-center justify-between gap-2">
+            {newListName !== undefined ? (
+              <form onSubmit={saveName} className="flex flex-wrap gap-2">
+                <input aria-label="List name" value={newListName} onChange={event => setNewListName(event.target.value)} className="min-w-0 flex-1 rounded border p-2" />
+                <button type="submit" disabled={renaming} className="rounded bg-blue-600 px-3 text-white">Save</button>
+                <button type="button" disabled={renaming} onClick={() => setNewListName(undefined)} className="rounded border px-3">Cancel</button>
+              </form>
+            ) : (
+              <>
+                <h2 className="min-w-0 break-words text-2xl font-bold">{list.name}</h2>
+                <button type="button" onClick={() => setNewListName(list.name)} aria-label="Rename list" className="rounded bg-blue-600 p-2 text-white"><Edit size={20} /></button>
+              </>
+            )}
+          </div>
+          <div onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggestions(false);
+          }}>
+            <form onSubmit={submitItem} className="flex" aria-label="Add grocery item">
+              <input
+                aria-label="New item"
+                autoComplete="off"
+                value={newItem}
+                onFocus={() => setShowSuggestions(true)}
+                onChange={event => { setNewItem(event.target.value); setShowSuggestions(true); }}
+                onKeyDown={event => { if (event.key === 'Escape') setShowSuggestions(false); }}
+                className="min-w-0 flex-1 rounded-l border p-2"
+                placeholder="Add an item (e.g. 2 lb apples)"
+              />
+              <button type="submit" disabled={writeDisabled} aria-label="Add item" className="rounded-r bg-blue-600 p-2 text-white disabled:opacity-50"><PlusCircle size={24} /></button>
+            </form>
+            {!!suggestions.length && (
+              <ul aria-label="Suggested items" className="rounded border bg-white">
+                {suggestions.map(({ name, category }) => (
+                  <li key={name} className="border-b last:border-b-0">
+                    <button type="button" disabled={writeDisabled} onMouseDown={event => event.preventDefault()} className="flex w-full justify-between gap-2 p-2 text-left hover:bg-blue-50" onClick={() => {
+                      if (addItems([{ ...parseItem(newItem), name }])) {
+                        setNewItem('');
+                        setShowSuggestions(false);
+                      }
+                    }}>
+                      <span>{name}</span><span className="text-sm text-gray-600">{category}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <GroceryCapture disabled={writeDisabled} onItems={addItems} />
+          {notice && <p role={notice.error ? 'alert' : 'status'} className={`mt-2 text-sm ${notice.error ? 'text-red-700' : 'text-green-800'}`}>{notice.text}</p>}
+          {!newItem.trim() && [
+            { title: 'Recent', entries: history.slice(0, 5) },
+            { title: 'Frequent', entries: frequent },
+          ].map(({ title, entries }) => !!entries.length && (
+            <section className="mt-3" key={title} aria-label={title}>
+              <h3 className="text-sm font-medium text-gray-700">{title}</h3>
+              <div className="flex flex-wrap gap-1">
+                {entries.map(({ name }) => <button key={name} type="button" disabled={writeDisabled} className="rounded-full bg-blue-50 px-3 py-1 text-sm text-blue-900 disabled:opacity-50" onClick={() => addItems([{ name }])}>{name}</button>)}
+              </div>
+            </section>
+          ))}
+          <details className="mt-4 rounded border p-3">
+            <summary className="cursor-pointer font-medium">Starter lists</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {staples.map(({ name, items }) => <button type="button" key={name} className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900 disabled:opacity-50" disabled={writeDisabled} onClick={() => addStaples(items)}>Add {name}</button>)}
+            </div>
+          </details>
+          <h3 className="mb-2 mt-6 text-xl font-semibold">To Buy</h3>
+          {itemsReady ? renderItems(false) : <p className="text-sm text-gray-600">Items unavailable while loading or offline.</p>}
+          <h3 className="mb-2 mt-6 text-xl font-semibold">Checked Off</h3>
+          <div className="rounded-lg bg-gray-100 p-4">{itemsReady && renderItems(true)}</div>
+          <GrocerySharing list={list} uid={uid} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function GroceryList() {
+  const { listId } = useParams();
+  const uid = auth.currentUser?.uid;
+  return listId && uid ? <ListScreen key={`${uid}:${listId}`} listId={listId} uid={uid} /> : null;
+}

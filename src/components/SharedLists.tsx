@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs, or } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { deleteGroceryList } from '../deleteGroceryList';
 import { Link } from 'react-router-dom';
 import NavigationMenu from './NavigationMenu';
-import { Trash2 } from 'lucide-react';
-import { deleteGroceryList } from '../deleteGroceryList';
+import DeleteListButton from './DeleteListButton';
 
 interface GroceryListData {
   id: string;
@@ -39,7 +39,7 @@ const SharedLists: React.FC = () => {
       } as GroceryListData));
       // Filter out lists that the user owns but hasn't shared
       const filteredLists = fetchedLists.filter(list => 
-        list.ownerId !== user.uid || list.sharedWith.length > 0
+        list.ownerId !== user.uid || (list.sharedWith?.length ?? 0) > 0
       );
       console.log("Fetched shared lists:", filteredLists);
       setSharedLists(filteredLists);
@@ -47,15 +47,8 @@ const SharedLists: React.FC = () => {
   };
 
   const deleteList = async (listId: string) => {
-    if (window.confirm('Are you sure you want to delete this list?')) {
-      try {
-        await deleteGroceryList(listId);
-        setSharedLists(sharedLists.filter(list => list.id !== listId));
-      } catch (error) {
-        console.error('Error deleting list:', error);
-        alert('Failed to delete list. Please try again.');
-      }
-    }
+    await deleteGroceryList(listId);
+    setSharedLists(previous => previous.filter(list => list.id !== listId));
   };
 
   return (
@@ -67,7 +60,7 @@ const SharedLists: React.FC = () => {
       ) : (
         <ul>
           {sharedLists.map((list) => (
-            <li key={list.id} className="mb-2 flex justify-between items-center">
+            <li key={list.id} className="mb-2 flex flex-wrap justify-between items-center">
               <Link 
                 to={`/grocery-list/${list.id}`} 
                 className="text-blue-600 hover:text-blue-800 hover:underline"
@@ -75,12 +68,7 @@ const SharedLists: React.FC = () => {
                 {list.name} {list.ownerId === auth.currentUser?.uid ? '(Shared by you)' : ''}
               </Link>
               {list.ownerId === auth.currentUser?.uid && (
-                <button
-                  onClick={() => deleteList(list.id)}
-                  className="text-red-500 hover:text-red-700"
-                >
-                  <Trash2 size={20} />
-                </button>
+                <DeleteListButton name={list.name} onDelete={() => deleteList(list.id)} />
               )}
             </li>
           ))}

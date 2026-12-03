@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { deleteGroceryList } from '../deleteGroceryList';
 import { Link, useNavigate } from 'react-router-dom';
 import NavigationMenu from './NavigationMenu';
-import { Trash2 } from 'lucide-react';
-import { deleteGroceryList } from '../deleteGroceryList';
+import DeleteListButton from './DeleteListButton';
 
 interface GroceryListData {
   id: string;
@@ -34,15 +34,8 @@ const MyLists: React.FC = () => {
   };
 
   const deleteList = async (listId: string) => {
-    if (window.confirm('Are you sure you want to delete this list?')) {
-      try {
-        await deleteGroceryList(listId);
-        setLists(lists.filter(list => list.id !== listId));
-      } catch (error) {
-        console.error('Error deleting list:', error);
-        alert('Failed to delete list. Please try again.');
-      }
-    }
+    await deleteGroceryList(listId);
+    setLists(previous => previous.filter(list => list.id !== listId));
   };
 
   return (
@@ -54,19 +47,14 @@ const MyLists: React.FC = () => {
       ) : (
         <ul>
           {lists.map((list) => (
-            <li key={list.id} className="mb-2 flex justify-between items-center">
+            <li key={list.id} className="mb-2 flex flex-wrap justify-between items-center">
               <Link 
                 to={`/grocery-list/${list.id}`} 
                 className="text-blue-600 hover:text-blue-800 hover:underline"
               >
                 {list.name}
               </Link>
-              <button
-                onClick={() => deleteList(list.id)}
-                className="text-red-500 hover:text-red-700"
-              >
-                <Trash2 size={20} />
-              </button>
+              <DeleteListButton name={list.name} onDelete={() => deleteList(list.id)} />
             </li>
           ))}
         </ul>

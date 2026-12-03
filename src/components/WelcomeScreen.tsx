@@ -2,6 +2,7 @@ import React from 'react';
 import { ShoppingCart, Users, CheckSquare, ChevronRight } from 'lucide-react';
 import logo from '../assets/logo.png'; // Import the logo
 import GoogleSignInButton from './GoogleSignInButton';
+import EmailSignIn from './EmailSignIn';
 
 const WelcomeScreen: React.FC = () => {
   return (
@@ -19,6 +20,7 @@ const WelcomeScreen: React.FC = () => {
               Simplify your shopping experience with our easy-to-use grocery list app.
             </p>
             <GoogleSignInButton className="w-full bg-blue-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-600 transition duration-300 flex items-center justify-center" />
+            <EmailSignIn />
           </div>
           <div className="md:w-1/2 md:pl-8">
             <h2 className="text-2xl font-semibold mb-4 text-gray-800">Why choose Out of Broccoli?</h2>

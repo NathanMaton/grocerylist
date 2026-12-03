@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { deleteGroceryList } from '../deleteGroceryList';
 import { Link, useNavigate } from 'react-router-dom';
 import NavigationMenu from './NavigationMenu';
 import DeleteListButton from './DeleteListButton';
@@ -33,7 +34,7 @@ const MyLists: React.FC = () => {
   };
 
   const deleteList = async (listId: string) => {
-    await deleteDoc(doc(db, 'groceryLists', listId));
+    await deleteGroceryList(listId);
     setLists(previous => previous.filter(list => list.id !== listId));
   };
 

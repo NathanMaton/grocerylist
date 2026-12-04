@@ -73,7 +73,10 @@ export async function deleteAccount(user: User, password?: string) {
     });
   }
 
-  await deleteDocuments(user, items.flatMap(snapshot => snapshot.docs.map(item => item.ref)));
+  // Firestore rules read the parent list to authorize each item deletion.
+  for (const snapshot of items) {
+    await deleteDocuments(user, snapshot.docs.map(item => item.ref));
+  }
   await deleteDocuments(user, [...lists.docs, ...posts.docs].map(document => document.ref));
   await deleteDocuments(user, [doc(db, "users", user.uid)]);
   ensureSameUser(user);

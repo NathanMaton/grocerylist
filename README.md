@@ -36,7 +36,13 @@ Run the authorization tests with JDK 21 and the local Firebase Auth and Firestor
 npx --yes firebase-tools@14.20.0 emulators:exec --config firebase.grocery-emulator.json --project demo-grocerylist --only auth,firestore 'npm test'
 ```
 
-`firestore.grocery.rules` covers grocery lists, items, and the user profiles used for sharing. It is for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
+`firestore.grocery.rules` covers grocery lists, items, and the user profiles used for sharing. It also preserves legacy post access and permits users to delete their own posts during account deletion. Before publishing, compare against the active Firestore policy again (including any overlapping wildcard grants) and preserve any intervening rules changes. Publish only after the matching app with exact-email sharing is available to users.
+
+After approval and that release gate, an authorized operator can publish only Firestore rules from the repo root:
+
+```sh
+npx --yes firebase-tools@14.20.0 deploy --only firestore:rules --project test-2fb7c --config firebase.grocery-emulator.json
+```
 
 Profiles are private to their owners. Sharing uses an authenticated exact-email lookup in `userLookup` (no collection listing), whose entries contain only a UID and can be published only by the matching verified account. This uses Firestore and Firebase Auth only; no Cloud Functions or Blaze plan is needed. A signed-in user who guesses an exact address can still learn whether it is registered.
 

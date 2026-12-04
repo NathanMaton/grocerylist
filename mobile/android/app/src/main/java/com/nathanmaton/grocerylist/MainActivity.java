@@ -16,8 +16,13 @@ public class MainActivity extends BridgeActivity {
         splashScreen.setKeepOnScreenCondition(() -> getBridge() != null && !webContentVisible);
         bridgeBuilder.addWebViewListener(new WebViewListener() {
             @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                webContentVisible = true;
+            public void onPageLoaded(WebView view) {
+                view.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long requestId) {
+                        webContentVisible = true;
+                    }
+                });
             }
 
             @Override

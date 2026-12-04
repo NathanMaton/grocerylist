@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { deleteApp, FirebaseApp, initializeApp } from 'firebase/app';
-import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth } from 'firebase/auth';
+import {
+  applyActionCode, connectAuthEmulator, createUserWithEmailAndPassword, getAuth, GoogleAuthProvider,
+  sendEmailVerification, signInWithCredential,
+} from 'firebase/auth';
 import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, Firestore,
   getFirestore, getDocFromServer, getDocsFromServer, or, query, setDoc, updateDoc, where, writeBatch,
@@ -12,19 +15,24 @@ const projectId = 'demo-grocerylist';
 const suffix = Date.now().toString();
 const apps: FirebaseApp[] = [];
 
-async function account(role: string) {
+function client(role: string) {
   const app = initializeApp({ projectId, apiKey: 'demo-key' }, role);
   apps.push(app);
   const auth = getAuth(app);
   connectAuthEmulator(auth, `http://${authHost}`, { disableWarnings: true });
-  const user = await createUserWithEmailAndPassword(auth, `${role}-${suffix}@example.test`, 'demo-password');
-  return { db: database(app), uid: user.user.uid };
+  return { app, auth };
 }
 
-function database(app: FirebaseApp) {
+async function account(role: string) {
+  const { app, auth } = client(role);
+  const { user } = await createUserWithEmailAndPassword(auth, `${role}-${suffix}@example.test`, 'demo-password');
+  return { db: database(app), uid: user.uid, user, auth };
+}
+
+function database(app: FirebaseApp, mockUserToken?: Parameters<typeof connectFirestoreEmulator>[3]) {
   const db = getFirestore(app);
   const [host, port] = firestoreHost!.split(':');
-  connectFirestoreEmulator(db, host, Number(port));
+  connectFirestoreEmulator(db, host, Number(port), mockUserToken);
   return db;
 }
 
@@ -112,5 +120,50 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     await updateDoc(ownerItem, { quantity: '2', unit: 'cups', note: 'Any brand' });
     await expect(updateDoc(ownerItem, { note: {} })).rejects.toMatchObject(denied);
     await expect(updateDoc(recipientItem, { checked: 'false' })).rejects.toMatchObject(denied);
+  });
+
+  it('publishes an email/password profile for sharing only after verification', async () => {
+    const { auth, db, user } = await account('profile-email');
+    const self = doc(db, 'users', user.uid);
+    const profile = { email: user.email!, displayName: null, photoURL: null, lastListId: null };
+    const denied = { code: 'permission-denied' };
+    const lookup = query(collection(owner.db, 'users'), where('email', '==', profile.email));
+    expect(user.emailVerified).toBe(false);
+    expect((await getDocFromServer(self)).exists()).toBe(false);
+    await expect(setDoc(self, profile)).rejects.toMatchObject(denied);
+    expect((await getDocsFromServer(lookup)).empty).toBe(true);
+
+    await sendEmailVerification(user);
+    const response = await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/oobCodes`);
+    expect(response.ok).toBe(true);
+    const { oobCodes } = await response.json() as { oobCodes: { email: string; oobCode: string }[] };
+    await applyActionCode(auth, oobCodes.find(code => code.email === profile.email)!.oobCode);
+    await user.reload();
+    await user.getIdToken(true);
+    expect(user.emailVerified).toBe(true);
+    await expect(setDoc(self, { ...profile, email: 'another@example.test' })).rejects.toMatchObject(denied);
+    await setDoc(self, profile);
+    expect((await getDocsFromServer(lookup)).docs.map(result => result.id)).toEqual([user.uid]);
+
+    const stale = database(client('unverified-session').app, {
+      mockUserToken: { sub: user.uid, email: profile.email, email_verified: false },
+    });
+    const legacy = doc(stale, 'users', user.uid);
+    await expect(updateDoc(legacy, { email: 'another@example.test' })).rejects.toMatchObject(denied);
+    await expect(updateDoc(legacy, { displayName: 'Changed' })).rejects.toMatchObject(denied);
+    await updateDoc(legacy, { lastListId: 'legacy-list' });
+    expect((await getDocFromServer(self)).data()?.lastListId).toBe('legacy-list');
+    await deleteDoc(legacy);
+  });
+
+  it('lets verified Google users publish profiles', async () => {
+    const { app, auth } = client('profile-google');
+    const email = `google-${suffix}@example.test`;
+    const credential = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${suffix}`, email, email_verified: true }));
+    const { user } = await signInWithCredential(auth, credential);
+    expect(user.emailVerified).toBe(true);
+    await setDoc(doc(database(app), 'users', user.uid), { email, displayName: null, photoURL: null, lastListId: null });
+    const lookup = query(collection(owner.db, 'users'), where('email', '==', email));
+    expect((await getDocsFromServer(lookup)).docs.map(result => result.id)).toEqual([user.uid]);
   });
 });

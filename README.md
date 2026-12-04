@@ -36,6 +36,6 @@ Run the authorization tests with JDK 21 and the local Firebase Auth and Firestor
 npx --yes firebase-tools@14.20.0 emulators:exec --config firebase.grocery-emulator.json --project demo-grocerylist --only auth,firestore 'npm test'
 ```
 
-`firestore.grocery.rules` is a grocery-only policy for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these grocery matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
+`firestore.grocery.rules` covers grocery lists, items, and the user profiles used for sharing. It is for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
 
-Review the user-profile lookup and write rules separately with the email verification flow. A request's `email_verified` claim applies to the caller, not the person they're sharing with; it shouldn't be used to revoke existing list access.
+Profile publication requires a verified email that matches the caller's Firebase Auth email. Existing profiles and grocery lists remain readable under their respective access rules; an unverified caller can still clear or update their own last-list pointer or delete their own profile.

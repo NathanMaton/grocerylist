@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Route, Routes, Navigate } from "react-router-dom";
 import { auth } from "./firebase";
+import { isEmailPasswordUser, restoreVerifiedEmailProfile } from "./emailAuth";
 import Layout from "./components/Layout";
 import Profile from "./components/Profile";
 import Home from "./components/Home";
 import AddPost from "./components/AddPost";
 import SignIn from "./components/SignIn";
+import EmailVerification from "./components/EmailVerification";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
 import GroceryList from "./components/GroceryList";
@@ -20,6 +22,11 @@ const App: React.FC = () => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
       setUser(user);
       setLoading(false);
+      if (user) {
+        void restoreVerifiedEmailProfile(user).catch(() => {
+          console.warn("Could not restore email sharing profile.");
+        });
+      }
     });
     return () => unsubscribe();
   }, []);
@@ -33,6 +40,9 @@ const App: React.FC = () => {
       <Layout>
         <div className="app flex flex-col min-h-screen">
           <main className="flex-grow">
+            {user && !user.emailVerified && isEmailPasswordUser(user) && (
+              <EmailVerification key={user.uid} user={user} />
+            )}
             {user ? (
               <Routes>
                 <Route path="/" element={<Home />} />

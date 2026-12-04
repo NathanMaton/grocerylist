@@ -1,0 +1,90 @@
+import { FirebaseError } from "firebase/app";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { authenticateWithEmail, requestPasswordReset } from "./emailAuth";
+
+const { auth, user, signIn, createUser, signOut, sendReset, ensureProfile } = vi.hoisted(() => {
+  const user = { uid: "email-user" };
+  return {
+    auth: { currentUser: user },
+    user,
+    signIn: vi.fn(),
+    createUser: vi.fn(),
+    signOut: vi.fn(),
+    sendReset: vi.fn(),
+    ensureProfile: vi.fn(),
+  };
+});
+
+vi.mock("./firebase", () => ({ auth }));
+vi.mock("./ensureUserProfile", () => ({ ensureUserProfile: ensureProfile }));
+vi.mock("firebase/auth", () => ({
+  signInWithEmailAndPassword: signIn,
+  createUserWithEmailAndPassword: createUser,
+  signOut,
+  sendPasswordResetEmail: sendReset,
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  auth.currentUser = user;
+  signIn.mockResolvedValue({ user });
+  createUser.mockResolvedValue({ user });
+});
+
+describe("authenticateWithEmail", () => {
+  it("creates a Firebase account and initializes its profile", async () => {
+    await authenticateWithEmail("signUp", " shopper@example.com ", " new password ");
+
+    expect(createUser).toHaveBeenCalledWith(auth, "shopper@example.com", " new password ");
+    expect(ensureProfile).toHaveBeenCalledWith(user);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("signs in an existing user without creating another account", async () => {
+    await authenticateWithEmail("signIn", " shopper@example.com ", "existing password");
+
+    expect(signIn).toHaveBeenCalledWith(auth, "shopper@example.com", "existing password");
+    expect(ensureProfile).toHaveBeenCalledWith(user);
+    expect(createUser).not.toHaveBeenCalled();
+  });
+
+  it("does not initialize a profile when account creation is rejected", async () => {
+    const error = new FirebaseError("auth/email-already-in-use", "Email in use");
+    createUser.mockRejectedValue(error);
+
+    await expect(authenticateWithEmail("signUp", "shopper@example.com", "some password")).rejects.toBe(error);
+    expect(ensureProfile).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("signs out the current user if profile initialization fails", async () => {
+    const error = new Error("Profile unavailable");
+    ensureProfile.mockRejectedValue(error);
+
+    await expect(authenticateWithEmail("signUp", "shopper@example.com", "some password")).rejects.toBe(error);
+    expect(signOut).toHaveBeenCalledWith(auth);
+  });
+});
+
+describe("requestPasswordReset", () => {
+  it("requests a reset email without signing the user in or writing a profile", async () => {
+    await expect(requestPasswordReset(" shopper@example.com ")).resolves.toBeUndefined();
+
+    expect(sendReset).toHaveBeenCalledWith(auth, "shopper@example.com");
+    expect(signIn).not.toHaveBeenCalled();
+    expect(ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("does not disclose that an account is missing", async () => {
+    sendReset.mockRejectedValue(new FirebaseError("auth/user-not-found", "User not found"));
+
+    await expect(requestPasswordReset("unregistered@example.com")).resolves.toBeUndefined();
+  });
+
+  it("propagates other errors so the form can offer a retry", async () => {
+    const error = new FirebaseError("auth/network-request-failed", "Network unavailable");
+    sendReset.mockRejectedValue(error);
+
+    await expect(requestPasswordReset("shopper@example.com")).rejects.toBe(error);
+  });
+});

@@ -4,7 +4,6 @@ import { auth } from "./firebase";
 import Layout from "./components/Layout";
 import Profile from "./components/Profile";
 import Home from "./components/Home";
-import AddPost from "./components/AddPost";
 import SignIn from "./components/SignIn";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
@@ -36,7 +35,7 @@ const App: React.FC = () => {
             {user ? (
               <Routes>
                 <Route path="/" element={<Home />} />
-                <Route path="/profile" element={<Profile />} />
+                <Route path="/profile" element={<Profile key={user.uid} user={user} />} />
                 <Route path="/my-lists" element={<MyLists />} />
                 <Route 
                   path="/grocery-list/:listId" 

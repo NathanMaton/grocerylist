@@ -1,6 +1,13 @@
+import { Capacitor } from "@capacitor/core";
 import { initializeApp } from "firebase/app";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+} from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -18,7 +25,12 @@ const db = initializeFirestore(app, {
   // Firestore falls back to memory if it cannot open IndexedDB.
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
-const auth = getAuth(app);
+const auth = Capacitor.getPlatform() === "android"
+  // Native Google sign-in does not need Firebase's browser popup/redirect iframe.
+  ? initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+  })
+  : getAuth(app);
 const storage = getStorage(app);
 
 export { db, auth, storage };

@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsList(list) {
+      return request.auth != null && list.ownerId == request.auth.uid;
+    }
+
+    function receivesList(list) {
+      return request.auth != null && request.auth.uid in list.sharedWith;
+    }
+
+    function parentList(item) {
+      return get(/databases/$(database)/documents/groceryLists/$(item.listId)).data;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    match /groceryLists/{listId} {
+      allow read: if ownsList(resource.data);
+      allow read: if receivesList(resource.data);
+
+      allow create: if ownsList(request.resource.data)
+        && request.resource.data.get('sharedWith', []) is list;
+      allow update: if ownsList(resource.data)
+        && changedKeys().hasOnly(['name', 'sharedWith'])
+        && request.resource.data.get('sharedWith', []) is list;
+      // Account deletion removes the caller's own memberships.
+      allow update: if receivesList(resource.data)
+        && changedKeys().hasOnly(['sharedWith'])
+        && request.resource.data.sharedWith == resource.data.sharedWith.removeAll([request.auth.uid]);
+      allow delete: if ownsList(resource.data);
+    }
+
+    match /groceryItems/{itemId} {
+      allow read: if ownsList(parentList(resource.data));
+      allow read: if receivesList(parentList(resource.data));
+
+      allow create: if ownsList(parentList(request.resource.data));
+      allow create: if receivesList(parentList(request.resource.data))
+        && request.resource.data.checked == false;
+
+      allow update: if ownsList(parentList(resource.data))
+        && !changedKeys().hasAny(['listId']);
+      allow update: if receivesList(parentList(resource.data))
+        && changedKeys().hasOnly(['checked'])
+        && request.resource.data.checked is bool;
+      allow delete: if ownsList(parentList(resource.data));
+    }
+  }
+}

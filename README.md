@@ -27,3 +27,15 @@ Android uses Google's Credential Manager rather than the web popup and signs in 
 3. Find the **Web application** OAuth client ID in [Google Cloud credentials](https://console.cloud.google.com/apis/credentials?project=test-2fb7c) and set `VITE_GOOGLE_WEB_CLIENT_ID` alongside the Firebase settings. Do not use the Android client ID or a client secret. The JavaScript app still owns the Firebase session, so the Android build does not need `google-services.json` or a custom OAuth redirect.
 
 A debug build can launch without Firebase or Google configuration, but grocery lists and sign-in are unavailable. The release command requires both the Firebase Web API key and the Google Web client ID.
+
+### Grocery sharing rules tests
+
+Run the authorization tests with JDK 21 and the local Firebase Auth and Firestore emulators:
+
+```sh
+npx --yes firebase-tools@14.20.0 emulators:exec --config firebase.grocery-emulator.json --project demo-grocerylist --only auth,firestore 'npm test'
+```
+
+`firestore.grocery.rules` is a grocery-only policy for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these grocery matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
+
+Review the user-profile lookup and write rules separately with the email verification flow. A request's `email_verified` claim applies to the caller, not the person they're sharing with; it shouldn't be used to revoke existing list access.

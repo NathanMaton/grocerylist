@@ -1,28 +1,17 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, query, updateDoc, where } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, doc, getDocFromServer, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { GroceryListData } from '../types/groceryTypes';
+import { sharingEmailKey } from '../userLookup';
 
 export default function GrocerySharing({ list }: { list: GroceryListData }) {
   const [email, setEmail] = useState('');
-  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [labels, setLabels] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  const recipients = JSON.stringify(list.sharedWith);
-
-  useEffect(() => {
-    let active = true;
-    const ids: string[] = JSON.parse(recipients);
-    for (const id of ids) {
-      void getDoc(doc(db, 'users', id)).then(snapshot => {
-        const address = snapshot.data()?.email;
-        if (active && typeof address === 'string' && address.trim()) {
-          setLabels(previous => ({ ...previous, [id]: address }));
-        }
-      }).catch(() => {});
-    }
-    return () => { active = false; };
-  }, [recipients]);
+  useEffect(() => onSnapshot(doc(db, 'users', list.ownerId), snapshot => {
+    setLabels(snapshot.data()?.sharingLabels ?? {});
+  }, () => setLabels({})), [list.ownerId]);
 
   const share = async (event: FormEvent) => {
     event.preventDefault();
@@ -31,17 +20,20 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
     setBusy(true);
     setMessage(undefined);
     try {
-      const matches = await getDocs(query(collection(db, 'users'), where('email', '==', address)));
-      const recipient = matches.docs[0];
-      if (!recipient) {
-        setMessage({ text: 'User not found. Check the email and make sure they have signed in before.', error: true });
-      } else if (recipient.id === list.ownerId || list.sharedWith.includes(recipient.id)) {
+      const match = await getDocFromServer(doc(db, 'userLookup', sharingEmailKey(address)));
+      const recipient = match.data()?.uid;
+      if (typeof recipient !== 'string' || !recipient) {
+        setMessage({ text: 'User not found. Check the email and ask them to verify it and sign in.', error: true });
+      } else if (recipient === list.ownerId) {
         setMessage({ text: 'This person already has access to the list.' });
       } else {
-        await updateDoc(doc(db, 'groceryLists', list.id), { sharedWith: arrayUnion(recipient.id) });
-        setLabels(previous => ({ ...previous, [recipient.id]: address }));
+        const alreadyShared = list.sharedWith.includes(recipient);
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', list.ownerId), { sharingLabels: { [recipient]: address } }, { merge: true });
+        if (!alreadyShared) batch.update(doc(db, 'groceryLists', list.id), { sharedWith: arrayUnion(recipient) });
+        await batch.commit();
         setEmail('');
-        setMessage({ text: 'List shared.' });
+        setMessage({ text: alreadyShared ? 'This person already has access to the list.' : 'List shared.' });
       }
     } catch {
       setMessage({ text: 'Could not share this list. Please try again.', error: true });
@@ -69,7 +61,8 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
       {list.sharedWith.length ? (
         <ul className="mb-3">
           {list.sharedWith.map((id, index) => {
-            const label = labels[id] ?? `Shared member ${index + 1}`;
+            const address = labels[id];
+            const label = typeof address === 'string' && address ? address : `Shared member ${index + 1}`;
             return (
               <li key={id} className="flex items-center justify-between gap-2 border-b py-2">
                 <span className="min-w-0 break-all">{label}</span>

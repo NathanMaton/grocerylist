@@ -8,6 +8,7 @@ import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, Firestore,
   getFirestore, getDocFromServer, getDocsFromServer, or, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
+import { deleteUserProfile, sharingEmailKey, syncUserProfile } from './userLookup';
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -122,16 +123,19 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     await expect(updateDoc(recipientItem, { checked: 'false' })).rejects.toMatchObject(denied);
   });
 
-  it('publishes an email/password profile for sharing only after verification', async () => {
+  it('publishes a minimal exact email lookup only after password users verify', async () => {
     const { auth, db, user } = await account('profile-email');
     const self = doc(db, 'users', user.uid);
     const profile = { email: user.email!, displayName: null, photoURL: null, lastListId: null };
     const denied = { code: 'permission-denied' };
-    const lookup = query(collection(owner.db, 'users'), where('email', '==', profile.email));
+    const key = sharingEmailKey(profile.email);
+    const lookup = doc(owner.db, 'userLookup', key);
+    const ownLookup = doc(db, lookup.path);
     expect(user.emailVerified).toBe(false);
     expect((await getDocFromServer(self)).exists()).toBe(false);
-    await expect(setDoc(self, profile)).rejects.toMatchObject(denied);
-    expect((await getDocsFromServer(lookup)).empty).toBe(true);
+    await setDoc(self, { ...profile, lastListId: 'legacy-list' });
+    await expect(setDoc(ownLookup, { uid: user.uid })).rejects.toMatchObject(denied);
+    expect((await getDocFromServer(lookup)).exists()).toBe(false);
 
     await sendEmailVerification(user);
     const response = await fetch(`http://${authHost}/emulator/v1/projects/${projectId}/oobCodes`);
@@ -141,29 +145,46 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     await user.reload();
     await user.getIdToken(true);
     expect(user.emailVerified).toBe(true);
-    await expect(setDoc(self, { ...profile, email: 'another@example.test' })).rejects.toMatchObject(denied);
-    await setDoc(self, profile);
-    expect((await getDocsFromServer(lookup)).docs.map(result => result.id)).toEqual([user.uid]);
+    await expect(setDoc(doc(db, 'userLookup', 'another@example.test'), { uid: user.uid })).rejects.toMatchObject(denied);
+    await expect(setDoc(ownLookup, { uid: owner.uid })).rejects.toMatchObject(denied);
+    await expect(setDoc(ownLookup, { uid: user.uid, lastListId: 'legacy-list' })).rejects.toMatchObject(denied);
+    await syncUserProfile(db, user);
+    expect((await getDocFromServer(lookup)).data()).toEqual({ uid: user.uid });
+    expect((await getDocFromServer(self)).data()?.lastListId).toBe('legacy-list');
 
     const stale = database(client('unverified-session').app, {
       mockUserToken: { sub: user.uid, email: profile.email, email_verified: false },
     });
-    const legacy = doc(stale, 'users', user.uid);
-    await expect(updateDoc(legacy, { email: 'another@example.test' })).rejects.toMatchObject(denied);
-    await expect(updateDoc(legacy, { displayName: 'Changed' })).rejects.toMatchObject(denied);
-    await updateDoc(legacy, { lastListId: 'legacy-list' });
-    expect((await getDocFromServer(self)).data()?.lastListId).toBe('legacy-list');
-    await deleteDoc(legacy);
+    await expect(updateDoc(doc(stale, lookup.path), { uid: user.uid })).rejects.toMatchObject(denied);
+    await expect(deleteDoc(lookup)).rejects.toMatchObject(denied);
+    await expect(getDocFromServer(doc(owner.db, self.path))).rejects.toMatchObject(denied);
+    await expect(getDocsFromServer(collection(owner.db, 'users'))).rejects.toMatchObject(denied);
+    await expect(getDocsFromServer(query(collection(owner.db, 'users'), where('email', '==', profile.email)))).rejects.toMatchObject(denied);
+    await expect(getDocsFromServer(collection(owner.db, 'userLookup'))).rejects.toMatchObject(denied);
+    const anonymous = database(client('anonymous').app);
+    await expect(getDocFromServer(doc(anonymous, lookup.path))).rejects.toMatchObject(denied);
+    await deleteUserProfile(db, user.uid);
+    expect((await getDocFromServer(self)).exists()).toBe(false);
+    expect((await getDocFromServer(lookup)).exists()).toBe(false);
   });
 
-  it('lets verified Google users publish profiles', async () => {
+  it('registers verified Google users and replaces their lookup if their verified address changes', async () => {
     const { app, auth } = client('profile-google');
     const email = `google-${suffix}@example.test`;
     const credential = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${suffix}`, email, email_verified: true }));
     const { user } = await signInWithCredential(auth, credential);
     expect(user.emailVerified).toBe(true);
-    await setDoc(doc(database(app), 'users', user.uid), { email, displayName: null, photoURL: null, lastListId: null });
-    const lookup = query(collection(owner.db, 'users'), where('email', '==', email));
-    expect((await getDocsFromServer(lookup)).docs.map(result => result.id)).toEqual([user.uid]);
+    await syncUserProfile(database(app), user);
+    const lookup = doc(owner.db, 'userLookup', sharingEmailKey(email));
+    expect((await getDocFromServer(lookup)).data()).toEqual({ uid: user.uid });
+
+    const changedEmail = `A%/b-${suffix}@example.test`;
+    const changed = database(client('changed-email').app, {
+      mockUserToken: { sub: user.uid, email: changedEmail, email_verified: true },
+    });
+    await syncUserProfile(changed, { ...user, email: changedEmail });
+    expect((await getDocFromServer(lookup)).exists()).toBe(false);
+    expect((await getDocFromServer(doc(owner.db, 'userLookup', sharingEmailKey(changedEmail)))).data())
+      .toEqual({ uid: user.uid });
   });
 });

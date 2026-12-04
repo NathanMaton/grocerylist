@@ -34,6 +34,17 @@ vi.mock('firebase/firestore', () => ({
       commit: async () => { commits.push(deleted); },
     };
   },
+  runTransaction: async (_db: unknown, run: (transaction: unknown) => Promise<void>) => {
+    const deleted: string[] = [];
+    await run({
+      get: async (ref: string) => ({
+        ref,
+        data: () => ref === 'users/owner' ? { lookupEmailKey: 'owner@example.test' } : { uid: 'owner' },
+      }),
+      delete: (ref: string) => deleted.push(ref),
+    });
+    commits.push(deleted);
+  },
 }));
 
 it('deletes items in separate batches by parent before deleting the lists', async () => {
@@ -41,6 +52,6 @@ it('deletes items in separate batches by parent before deleting the lists', asyn
   expect(commits).toEqual([
     ...Array.from({ length: 21 }, (_, i) => [`groceryItems/list-${i}`]),
     Array.from({ length: 21 }, (_, i) => `groceryLists/list-${i}`),
-    ['users/owner'],
+    ['userLookup/owner@example.test', 'users/owner'],
   ]);
 });

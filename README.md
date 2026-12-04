@@ -38,4 +38,6 @@ npx --yes firebase-tools@14.20.0 emulators:exec --config firebase.grocery-emulat
 
 `firestore.grocery.rules` covers grocery lists, items, and the user profiles used for sharing. It is for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
 
-Profile publication requires a verified email that matches the caller's Firebase Auth email. Existing profiles and grocery lists remain readable under their respective access rules; an unverified caller can still clear or update their own last-list pointer or delete their own profile.
+Profiles are private to their owners. Sharing uses an authenticated exact-email lookup in `userLookup` (no collection listing), whose entries contain only a UID and can be published only by the matching verified account. This uses Firestore and Firebase Auth only; no Cloud Functions or Blaze plan is needed. A signed-in user who guesses an exact address can still learn whether it is registered.
+
+Existing grocery memberships don't change. An existing recipient can receive new invitations after signing in or restoring their session with the updated app. Older memberships show a generic label until the owner enters a recipient's email again; new labels are stored only in the owner's private profile. If an address is changed outside the app, its lookup is refreshed on the next verified sign-in.

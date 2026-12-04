@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { BrowserRouter as Router, Route, Routes, Navigate } from "react-router-dom";
 import { auth } from "./firebase";
 import { isEmailPasswordUser, restoreVerifiedEmailProfile } from "./emailAuth";
+import { ensureUserProfile } from "./ensureUserProfile";
 import Layout from "./components/Layout";
 import Profile from "./components/Profile";
 import Home from "./components/Home";
@@ -23,8 +24,9 @@ const App: React.FC = () => {
       setUser(user);
       setLoading(false);
       if (user) {
-        void restoreVerifiedEmailProfile(user).catch(() => {
-          console.warn("Could not restore email sharing profile.");
+        const restore = isEmailPasswordUser(user) ? restoreVerifiedEmailProfile(user) : ensureUserProfile(user);
+        void restore.catch(() => {
+          console.warn("Could not restore sharing profile.");
         });
       }
     });

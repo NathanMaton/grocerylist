@@ -11,6 +11,7 @@ import WelcomeScreen from "./components/WelcomeScreen";
 import GroceryList from "./components/GroceryList";
 import SharedLists from "./components/SharedLists";
 import MyLists from "./components/MyLists";
+import { ResetViewportOnNavigation } from "./resetViewportOnNavigation";
 
 const App: React.FC = () => {
   const [user, setUser] = useState<FirebaseUser | null>(null);
@@ -30,6 +31,7 @@ const App: React.FC = () => {
 
   return (
     <Router>
+      <ResetViewportOnNavigation />
       <Layout>
         <div className="app flex flex-col min-h-screen">
           <main className="flex-grow">

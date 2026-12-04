@@ -2,7 +2,6 @@ import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, User } fro
 import {
   arrayRemove,
   collection,
-  doc,
   DocumentReference,
   getDocsFromServer,
   query,
@@ -12,6 +11,7 @@ import {
 import { deleteObject, ref } from "firebase/storage";
 import { auth, db, storage } from "./firebase";
 import { verifyGoogleAccount } from "./googleAuth";
+import { deleteUserProfile } from "./userLookup";
 
 function ensureSameUser(user: User) {
   if (auth.currentUser?.uid !== user.uid) {
@@ -78,7 +78,8 @@ export async function deleteAccount(user: User, password?: string) {
     await deleteDocuments(user, snapshot.docs.map(item => item.ref));
   }
   await deleteDocuments(user, [...lists.docs, ...posts.docs].map(document => document.ref));
-  await deleteDocuments(user, [doc(db, "users", user.uid)]);
+  ensureSameUser(user);
+  await deleteUserProfile(db, user.uid);
   ensureSameUser(user);
   await deleteUser(user);
 }

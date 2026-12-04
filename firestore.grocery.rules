@@ -17,6 +17,16 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    function validItem(item) {
+      return item.keys().hasOnly(['listId', 'name', 'checked', 'quantity', 'unit', 'note'])
+        && item.listId is string
+        && item.name is string
+        && item.checked is bool
+        && item.get('quantity', '') is string
+        && item.get('unit', '') is string
+        && item.get('note', '') is string;
+    }
+
     match /groceryLists/{listId} {
       allow read: if ownsList(resource.data);
       allow read: if receivesList(resource.data);
@@ -37,15 +47,13 @@ service cloud.firestore {
       allow read: if ownsList(parentList(resource.data));
       allow read: if receivesList(parentList(resource.data));
 
-      allow create: if ownsList(parentList(request.resource.data));
-      allow create: if receivesList(parentList(request.resource.data))
-        && request.resource.data.checked == false;
+      allow create: if validItem(request.resource.data)
+        && (ownsList(parentList(request.resource.data))
+          || (receivesList(parentList(request.resource.data)) && request.resource.data.checked == false));
 
-      allow update: if ownsList(parentList(resource.data))
-        && !changedKeys().hasAny(['listId']);
-      allow update: if receivesList(parentList(resource.data))
-        && changedKeys().hasOnly(['checked'])
-        && request.resource.data.checked is bool;
+      allow update: if validItem(request.resource.data)
+        && ((ownsList(parentList(resource.data)) && !changedKeys().hasAny(['listId']))
+          || (receivesList(parentList(resource.data)) && changedKeys().hasOnly(['checked'])));
       allow delete: if ownsList(parentList(resource.data));
     }
   }

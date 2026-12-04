@@ -95,4 +95,22 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     batch.delete(list(owner.db));
     await batch.commit();
   });
+
+  it('accepts the historical item shape and rejects malformed item writes', async () => {
+    const validationList = doc(owner.db, 'groceryLists', `validation-${suffix}`);
+    await setDoc(validationList, { ownerId: owner.uid, name: 'Validation', sharedWith: [recipient.uid] });
+    const validItem = { listId: validationList.id, name: 'Milk', checked: false };
+    const recipientItem = doc(recipient.db, 'groceryItems', `validation-item-${suffix}`);
+    const ownerItem = doc(owner.db, recipientItem.path);
+    const denied = { code: 'permission-denied' };
+    for (const invalid of [{ name: 1 }, { checked: 'false' }, { quantity: 2 }, { unit: [] }, { note: {} }, { extra: true }]) {
+      await expect(setDoc(recipientItem, { ...validItem, ...invalid })).rejects.toMatchObject(denied);
+    }
+    await expect(setDoc(ownerItem, { ...validItem, checked: 'false' })).rejects.toMatchObject(denied);
+    await setDoc(recipientItem, validItem);
+    await updateDoc(recipientItem, { checked: true });
+    await updateDoc(ownerItem, { quantity: '2', unit: 'cups', note: 'Any brand' });
+    await expect(updateDoc(ownerItem, { note: {} })).rejects.toMatchObject(denied);
+    await expect(updateDoc(recipientItem, { checked: 'false' })).rejects.toMatchObject(denied);
+  });
 });

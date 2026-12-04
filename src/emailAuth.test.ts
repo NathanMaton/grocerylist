@@ -1,10 +1,10 @@
 import { FirebaseError } from "firebase/app";
 import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authenticateWithEmail, completeEmailVerification, requestPasswordReset } from "./emailAuth";
+import { authenticateWithEmail, completeEmailVerification, requestPasswordReset, restoreVerifiedEmailProfile } from "./emailAuth";
 
 const { auth, user, signIn, createUser, signOut, sendReset, sendVerification, ensureProfile } = vi.hoisted(() => {
-  const user = { uid: "email-user", emailVerified: true, reload: vi.fn(), getIdToken: vi.fn() };
+  const user = { uid: "email-user", emailVerified: true, providerData: [{ providerId: "password" }], reload: vi.fn(), getIdToken: vi.fn() };
   return {
     auth: { currentUser: user },
     user,
@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   auth.currentUser = user;
   user.emailVerified = true;
+  user.providerData = [{ providerId: "password" }];
   signIn.mockResolvedValue({ user });
   createUser.mockResolvedValue({ user });
 });
@@ -105,6 +106,36 @@ describe("completeEmailVerification", () => {
 
     expect(user.getIdToken).toHaveBeenCalledWith(true);
     expect(ensureProfile).toHaveBeenCalledWith(user);
+  });
+});
+
+describe("restoreVerifiedEmailProfile", () => {
+  it("publishes a verified email user's profile on auth-state restoration", async () => {
+    await restoreVerifiedEmailProfile(firebaseUser);
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true);
+    expect(ensureProfile).toHaveBeenCalledWith(user);
+    expect(sendVerification).not.toHaveBeenCalled();
+  });
+
+  it("does not publish profiles on restoration for unverified or Google-only users", async () => {
+    user.emailVerified = false;
+    await restoreVerifiedEmailProfile(firebaseUser);
+    user.emailVerified = true;
+    user.providerData = [{ providerId: "google.com" }];
+    await restoreVerifiedEmailProfile(firebaseUser);
+
+    expect(user.getIdToken).not.toHaveBeenCalled();
+    expect(ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("shares a single profile initialization with a concurrent email sign-in", async () => {
+    await Promise.all([
+      restoreVerifiedEmailProfile(firebaseUser),
+      authenticateWithEmail("signIn", "shopper@example.com", "existing password"),
+    ]);
+
+    expect(ensureProfile).toHaveBeenCalledOnce();
   });
 });
 

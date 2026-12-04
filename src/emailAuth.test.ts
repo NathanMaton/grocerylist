@@ -1,9 +1,10 @@
 import { FirebaseError } from "firebase/app";
+import type { User } from "firebase/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authenticateWithEmail, requestPasswordReset } from "./emailAuth";
+import { authenticateWithEmail, completeEmailVerification, requestPasswordReset } from "./emailAuth";
 
-const { auth, user, signIn, createUser, signOut, sendReset, ensureProfile } = vi.hoisted(() => {
-  const user = { uid: "email-user" };
+const { auth, user, signIn, createUser, signOut, sendReset, sendVerification, ensureProfile } = vi.hoisted(() => {
+  const user = { uid: "email-user", emailVerified: true, reload: vi.fn(), getIdToken: vi.fn() };
   return {
     auth: { currentUser: user },
     user,
@@ -11,6 +12,7 @@ const { auth, user, signIn, createUser, signOut, sendReset, ensureProfile } = vi
     createUser: vi.fn(),
     signOut: vi.fn(),
     sendReset: vi.fn(),
+    sendVerification: vi.fn(),
     ensureProfile: vi.fn(),
   };
 });
@@ -21,22 +23,29 @@ vi.mock("firebase/auth", () => ({
   signInWithEmailAndPassword: signIn,
   createUserWithEmailAndPassword: createUser,
   signOut,
+  sendEmailVerification: sendVerification,
   sendPasswordResetEmail: sendReset,
 }));
+
+const firebaseUser = user as unknown as User;
 
 beforeEach(() => {
   vi.resetAllMocks();
   auth.currentUser = user;
+  user.emailVerified = true;
   signIn.mockResolvedValue({ user });
   createUser.mockResolvedValue({ user });
 });
 
 describe("authenticateWithEmail", () => {
-  it("creates a Firebase account and initializes its profile", async () => {
+  it("creates a Firebase account and sends verification without publishing a profile", async () => {
+    user.emailVerified = false;
+
     await authenticateWithEmail("signUp", " shopper@example.com ", " new password ");
 
     expect(createUser).toHaveBeenCalledWith(auth, "shopper@example.com", " new password ");
-    expect(ensureProfile).toHaveBeenCalledWith(user);
+    expect(sendVerification).toHaveBeenCalledWith(user);
+    expect(ensureProfile).not.toHaveBeenCalled();
     expect(signIn).not.toHaveBeenCalled();
   });
 
@@ -46,6 +55,16 @@ describe("authenticateWithEmail", () => {
     expect(signIn).toHaveBeenCalledWith(auth, "shopper@example.com", "existing password");
     expect(ensureProfile).toHaveBeenCalledWith(user);
     expect(createUser).not.toHaveBeenCalled();
+    expect(sendVerification).not.toHaveBeenCalled();
+  });
+
+  it("does not publish a profile or auto-send another email when an unverified user signs in", async () => {
+    user.emailVerified = false;
+
+    await authenticateWithEmail("signIn", "shopper@example.com", "existing password");
+
+    expect(ensureProfile).not.toHaveBeenCalled();
+    expect(sendVerification).not.toHaveBeenCalled();
   });
 
   it("does not initialize a profile when account creation is rejected", async () => {
@@ -61,8 +80,31 @@ describe("authenticateWithEmail", () => {
     const error = new Error("Profile unavailable");
     ensureProfile.mockRejectedValue(error);
 
-    await expect(authenticateWithEmail("signUp", "shopper@example.com", "some password")).rejects.toBe(error);
+    await expect(authenticateWithEmail("signIn", "shopper@example.com", "some password")).rejects.toBe(error);
     expect(signOut).toHaveBeenCalledWith(auth);
+  });
+});
+
+describe("completeEmailVerification", () => {
+  it("does not publish a profile when the reloaded user is still unverified", async () => {
+    user.emailVerified = false;
+
+    await expect(completeEmailVerification(firebaseUser)).resolves.toBe(false);
+
+    expect(user.reload).toHaveBeenCalledOnce();
+    expect(ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the verified session and initializes the profile after confirmation", async () => {
+    user.emailVerified = false;
+    user.reload.mockImplementation(async () => {
+      user.emailVerified = true;
+    });
+
+    await expect(completeEmailVerification(firebaseUser)).resolves.toBe(true);
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true);
+    expect(ensureProfile).toHaveBeenCalledWith(user);
   });
 });
 

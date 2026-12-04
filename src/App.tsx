@@ -6,6 +6,7 @@ import Profile from "./components/Profile";
 import Home from "./components/Home";
 import AddPost from "./components/AddPost";
 import SignIn from "./components/SignIn";
+import EmailVerification from "./components/EmailVerification";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
 import GroceryList from "./components/GroceryList";
@@ -33,6 +34,9 @@ const App: React.FC = () => {
       <Layout>
         <div className="app flex flex-col min-h-screen">
           <main className="flex-grow">
+            {user && !user.emailVerified && user.providerData.some(provider => provider.providerId === "password") && (
+              <EmailVerification key={user.uid} user={user} />
+            )}
             {user ? (
               <Routes>
                 <Route path="/" element={<Home />} />

@@ -5,6 +5,7 @@ import { Check, Edit, PlusCircle, Trash2, X } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { staples } from '../groceryCatalog';
 import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory, recordHistory, saveHistory } from '../groceryEntry';
+import { groceryListAccess } from '../groceryListAccess';
 import { clearLastListIfCurrent } from '../lastGroceryList';
 import { GroceryItem, GroceryListData } from '../types/groceryTypes';
 import GroceryItemEditor from './GroceryItemEditor';
@@ -34,6 +35,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   const [newListName, setNewListName] = useState<string>();
   const [renaming, setRenaming] = useState(false);
   const [notice, setNotice] = useState<Notice>();
+  const isOwner = !!list && groceryListAccess(list, uid) === 'owner';
 
   useEffect(() => {
     if (listId === 'new') {
@@ -73,7 +75,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
       }
       const data = snapshot.data() as GroceryListData;
       const sharedWith = data.sharedWith ?? [];
-      if (data.ownerId !== uid && !sharedWith.includes(uid)) {
+      if (!groceryListAccess(data, uid)) {
         setList(undefined);
         if (!snapshot.metadata.fromCache) void leaveUnavailableList();
         else setLoadError('Could not verify access to this list from the cache. Reconnect to try again.');
@@ -160,6 +162,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   };
 
   const saveItem = async (id: string, details: ItemDetails) => {
+    if (!isOwner) return;
     await updateDoc(doc(db, 'groceryItems', id), {
       name: details.name,
       quantity: details.quantity || deleteField(),
@@ -170,6 +173,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   };
 
   const changeItem = async (item: GroceryItem, remove = false) => {
+    if (remove && !isOwner) return;
     try {
       const itemRef = doc(db, 'groceryItems', item.id);
       if (remove) await deleteDoc(itemRef);
@@ -181,7 +185,8 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
 
   const saveName = async (event: FormEvent) => {
     event.preventDefault();
-    if (!list || !newListName?.trim()) {
+    if (!list || !isOwner) return;
+    if (!newListName?.trim()) {
       setNotice({ text: 'Enter a list name.', error: true });
       return;
     }
@@ -202,27 +207,36 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     if (!section.length) return <p className="text-sm text-gray-600">{checked ? 'Nothing checked off yet.' : 'Nothing to buy yet.'}</p>;
     return (
       <ul>
-        {section.map(item => (
-          <li key={item.id} className="border-b py-1">
-            {editingItem === item.id ? (
-              <GroceryItemEditor item={item} onSave={details => saveItem(item.id, details)} onCancel={() => setEditingItem(undefined)} />
-            ) : (
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={() => setEditingItem(item.id)} aria-label={`Edit ${item.name}`} className="min-w-0 flex-1 break-words p-2 text-left">
-                  <span className={item.checked ? 'line-through' : ''}>{item.name}</span>
-                  {(item.quantity || item.unit) && <span className="ml-2 text-sm text-gray-600">{[item.quantity, item.unit].filter(Boolean).join(' ')}</span>}
-                  {item.note && <span className="block text-sm text-gray-600">{item.note}</span>}
-                </button>
-                <button type="button" onClick={() => changeItem(item)} className="p-2" aria-label={`${checked ? 'Uncheck' : 'Check off'} ${item.name}`}>
-                  {checked ? <X size={20} /> : <Check size={20} />}
-                </button>
-                <button type="button" onClick={() => changeItem(item, true)} className="p-2" aria-label={`Remove ${item.name}`}>
-                  <Trash2 size={20} />
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
+        {section.map(item => {
+          const itemLabel = (
+            <>
+              <span className={item.checked ? 'line-through' : ''}>{item.name}</span>
+              {(item.quantity || item.unit) && <span className="ml-2 text-sm text-gray-600">{[item.quantity, item.unit].filter(Boolean).join(' ')}</span>}
+              {item.note && <span className="block text-sm text-gray-600">{item.note}</span>}
+            </>
+          );
+          return (
+            <li key={item.id} className="border-b py-1">
+              {isOwner && editingItem === item.id ? (
+                <GroceryItemEditor item={item} onSave={details => saveItem(item.id, details)} onCancel={() => setEditingItem(undefined)} />
+              ) : (
+                <div className="flex items-center gap-1">
+                  {isOwner ? (
+                    <button type="button" onClick={() => setEditingItem(item.id)} aria-label={`Edit ${item.name}`} className="min-w-0 flex-1 break-words p-2 text-left">{itemLabel}</button>
+                  ) : (
+                    <div className="min-w-0 flex-1 break-words p-2 text-left">{itemLabel}</div>
+                  )}
+                  <button type="button" onClick={() => changeItem(item)} className="p-2" aria-label={`${checked ? 'Uncheck' : 'Check off'} ${item.name}`}>
+                    {checked ? <X size={20} /> : <Check size={20} />}
+                  </button>
+                  {isOwner && <button type="button" onClick={() => changeItem(item, true)} className="p-2" aria-label={`Remove ${item.name}`}>
+                    <Trash2 size={20} />
+                  </button>}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   };
@@ -242,7 +256,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
       ) : !list ? <p role="status">Loading list…</p> : (
         <>
           <div className="mb-6 flex items-center justify-between gap-2">
-            {newListName !== undefined ? (
+            {isOwner && newListName !== undefined ? (
               <form onSubmit={saveName} className="flex flex-wrap gap-2">
                 <input aria-label="List name" value={newListName} onChange={event => setNewListName(event.target.value)} className="min-w-0 flex-1 rounded border p-2" />
                 <button type="submit" disabled={renaming} className="rounded bg-blue-600 px-3 text-white">Save</button>
@@ -251,7 +265,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
             ) : (
               <>
                 <h2 className="min-w-0 break-words text-2xl font-bold">{list.name}</h2>
-                <button type="button" onClick={() => setNewListName(list.name)} aria-label="Rename list" className="rounded bg-blue-600 p-2 text-white"><Edit size={20} /></button>
+                {isOwner && <button type="button" onClick={() => setNewListName(list.name)} aria-label="Rename list" className="rounded bg-blue-600 p-2 text-white"><Edit size={20} /></button>}
               </>
             )}
           </div>
@@ -311,7 +325,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
           {itemsReady ? renderItems(false) : <p className="text-sm text-gray-600">Items unavailable while loading or offline.</p>}
           <h3 className="mb-2 mt-6 text-xl font-semibold">Checked Off</h3>
           <div className="rounded-lg bg-gray-100 p-4">{itemsReady && renderItems(true)}</div>
-          <GrocerySharing list={list} uid={uid} />
+          {isOwner && <GrocerySharing list={list} />}
         </>
       )}
     </div>

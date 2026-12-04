@@ -2,6 +2,9 @@
   "appId": "com.nathanmaton.grocerylist",
   "appName": "Out of Broccoli",
   "webDir": "../dist",
+  "android": {
+    "backgroundColor": "#EAF5E4"
+  },
   "plugins": {
     "SystemBars": {
       "insetsHandling": "native"

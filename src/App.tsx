@@ -4,25 +4,25 @@ import { auth } from "./firebase";
 import { isEmailPasswordUser, restoreVerifiedEmailProfile } from "./emailAuth";
 import { ensureUserProfile } from "./ensureUserProfile";
 import Layout from "./components/Layout";
-import Profile from "./components/Profile";
 import Home from "./components/Home";
 import SignIn from "./components/SignIn";
 import EmailVerification from "./components/EmailVerification";
+import RouteLoadBoundary from "./components/RouteLoadBoundary";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
-import GroceryList from "./components/GroceryList";
-import SharedLists from "./components/SharedLists";
-import MyLists from "./components/MyLists";
 import { ResetViewportOnNavigation } from "./resetViewportOnNavigation";
 
+const GroceryList = React.lazy(() => import("./components/GroceryList"));
+const MyLists = React.lazy(() => import("./components/MyLists"));
+const Profile = React.lazy(() => import("./components/Profile"));
+const SharedLists = React.lazy(() => import("./components/SharedLists"));
+
 const App: React.FC = () => {
-  const [user, setUser] = useState<FirebaseUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<FirebaseUser | null>();
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
       setUser(user);
-      setLoading(false);
       if (user) {
         const restore = isEmailPasswordUser(user) ? restoreVerifiedEmailProfile(user) : ensureUserProfile(user);
         void restore.catch(() => {
@@ -33,8 +33,8 @@ const App: React.FC = () => {
     return () => unsubscribe();
   }, []);
 
-  if (loading) {
-    return <div>Loading...</div>;
+  if (user === undefined) {
+    return null;
   }
 
   return (
@@ -47,17 +47,18 @@ const App: React.FC = () => {
               <EmailVerification key={user.uid} user={user} />
             )}
             {user ? (
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/profile" element={<Profile key={user.uid} user={user} />} />
-                <Route path="/my-lists" element={<MyLists />} />
-                <Route 
-                  path="/grocery-list/:listId" 
-                  element={<GroceryList />}
-                />
-                <Route path="/shared-lists" element={<SharedLists />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <RouteLoadBoundary>
+                <React.Suspense fallback={<p role="status">Opening Out of Broccoli…</p>}>
+                  <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/profile" element={<Profile key={user.uid} user={user} />} />
+                    <Route path="/my-lists" element={<MyLists />} />
+                    <Route path="/grocery-list/:listId" element={<GroceryList />} />
+                    <Route path="/shared-lists" element={<SharedLists />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </React.Suspense>
+              </RouteLoadBoundary>
             ) : (
               <Routes>
                 <Route path="/" element={<WelcomeScreen />} />

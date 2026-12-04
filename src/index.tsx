@@ -14,7 +14,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
         <p role="alert">This Android build cannot connect to grocery lists because Firebase is not configured.</p>
       </main>
     ) : (
-      <React.Suspense fallback={<div>Loading...</div>}>
+      <React.Suspense fallback={null}>
         <App />
       </React.Suspense>
     )}

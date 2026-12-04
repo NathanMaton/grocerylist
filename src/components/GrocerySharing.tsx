@@ -3,12 +3,11 @@ import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, query, updat
 import { db } from '../firebase';
 import { GroceryListData } from '../types/groceryTypes';
 
-export default function GrocerySharing({ list, uid }: { list: GroceryListData; uid: string }) {
+export default function GrocerySharing({ list }: { list: GroceryListData }) {
   const [email, setEmail] = useState('');
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  const canUnshare = list.ownerId === uid;
   const recipients = JSON.stringify(list.sharedWith);
 
   useEffect(() => {
@@ -52,7 +51,6 @@ export default function GrocerySharing({ list, uid }: { list: GroceryListData; u
   };
 
   const unshare = async (recipient: string) => {
-    if (!canUnshare) return;
     setBusy(true);
     setMessage(undefined);
     try {
@@ -71,11 +69,11 @@ export default function GrocerySharing({ list, uid }: { list: GroceryListData; u
       {list.sharedWith.length ? (
         <ul className="mb-3">
           {list.sharedWith.map((id, index) => {
-            const label = labels[id] ?? (id === uid ? 'You' : `Shared member ${index + 1}`);
+            const label = labels[id] ?? `Shared member ${index + 1}`;
             return (
               <li key={id} className="flex items-center justify-between gap-2 border-b py-2">
                 <span className="min-w-0 break-all">{label}</span>
-                {canUnshare && <button type="button" disabled={busy} onClick={() => unshare(id)} aria-label={`Unshare with ${label}`} className="rounded border px-2 py-1 text-sm text-red-700 disabled:opacity-50">Unshare</button>}
+                <button type="button" disabled={busy} onClick={() => unshare(id)} aria-label={`Unshare with ${label}`} className="rounded border px-2 py-1 text-sm text-red-700 disabled:opacity-50">Unshare</button>
               </li>
             );
           })}

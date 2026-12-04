@@ -9,6 +9,7 @@ import EmailVerification from "./components/EmailVerification";
 import RouteLoadBoundary from "./components/RouteLoadBoundary";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
+import { ResetViewportOnNavigation } from "./resetViewportOnNavigation";
 
 const GroceryList = React.lazy(() => import("./components/GroceryList"));
 const MyLists = React.lazy(() => import("./components/MyLists"));
@@ -36,6 +37,7 @@ const App: React.FC = () => {
 
   return (
     <Router>
+      <ResetViewportOnNavigation />
       <Layout>
         <div className="app flex flex-col min-h-screen">
           <main className="flex-grow">
@@ -47,7 +49,7 @@ const App: React.FC = () => {
                 <React.Suspense fallback={<p role="status">Opening Out of Broccoli…</p>}>
                   <Routes>
                     <Route path="/" element={<Home />} />
-                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/profile" element={<Profile key={user.uid} user={user} />} />
                     <Route path="/my-lists" element={<MyLists />} />
                     <Route path="/grocery-list/:listId" element={<GroceryList />} />
                     <Route path="/shared-lists" element={<SharedLists />} />

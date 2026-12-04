@@ -23,7 +23,19 @@ Install Node.js 22+, JDK 21, and Android SDK Platform 36. Set `ANDROID_HOME` to 
 Android uses Google's Credential Manager rather than the web popup and signs in to the same Firebase project (`test-2fb7c`). Before testing sign-in:
 
 1. In [Firebase project settings](https://console.firebase.google.com/project/test-2fb7c/settings/general), register Android package `com.nathanmaton.grocerylist`. Add the SHA-1 of the signing certificate for each APK you install, and the Play **app signing** SHA-1 for Play installs. For a built APK, get the SHA-1 with `apksigner verify --print-certs mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
-2. Set `VITE_FIREBASE_API_KEY` from the web app's Firebase SDK configuration. Use the same `VITE_FIREBASE_*` values as the deployed web app, including its storage bucket if you use post images. Set these values in the shell or in the ignored root `.env.android.local`.
+2. Set `VITE_FIREBASE_API_KEY` from the web app's Firebase SDK configuration. Use the same `VITE_FIREBASE_*` values as the deployed web app, including its storage bucket for legacy account-data deletion. Set these values in the shell or in the ignored root `.env.android.local`.
 3. Find the **Web application** OAuth client ID in [Google Cloud credentials](https://console.cloud.google.com/apis/credentials?project=test-2fb7c) and set `VITE_GOOGLE_WEB_CLIENT_ID` alongside the Firebase settings. Do not use the Android client ID or a client secret. The JavaScript app still owns the Firebase session, so the Android build does not need `google-services.json` or a custom OAuth redirect.
 
 A debug build can launch without Firebase or Google configuration, but grocery lists and sign-in are unavailable. The release command requires both the Firebase Web API key and the Google Web client ID.
+
+### Grocery sharing rules tests
+
+Run the authorization tests with JDK 21 and the local Firebase Auth and Firestore emulators:
+
+```sh
+npx --yes firebase-tools@14.20.0 emulators:exec --config firebase.grocery-emulator.json --project demo-grocerylist --only auth,firestore 'npm test'
+```
+
+`firestore.grocery.rules` covers grocery lists, items, and the user profiles used for sharing. It is for review and emulator tests, not a drop-in replacement for the live ruleset. Before deployment, compare these matches with the live policy (including any overlapping wildcard grants), preserve rules for other collections, and verify compatibility with existing lists. This repo does not deploy rules.
+
+Profile publication requires a verified email that matches the caller's Firebase Auth email. Existing profiles and grocery lists remain readable under their respective access rules; an unverified caller can still clear or update their own last-list pointer or delete their own profile.

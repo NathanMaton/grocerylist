@@ -6,6 +6,7 @@ import Layout from "./components/Layout";
 import Home from "./components/Home";
 import SignIn from "./components/SignIn";
 import EmailVerification from "./components/EmailVerification";
+import RouteLoadBoundary from "./components/RouteLoadBoundary";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
 
@@ -42,16 +43,18 @@ const App: React.FC = () => {
               <EmailVerification key={user.uid} user={user} />
             )}
             {user ? (
-              <React.Suspense fallback={<p role="status">Opening Out of Broccoli…</p>}>
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/profile" element={<Profile />} />
-                  <Route path="/my-lists" element={<MyLists />} />
-                  <Route path="/grocery-list/:listId" element={<GroceryList />} />
-                  <Route path="/shared-lists" element={<SharedLists />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </React.Suspense>
+              <RouteLoadBoundary>
+                <React.Suspense fallback={<p role="status">Opening Out of Broccoli…</p>}>
+                  <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/my-lists" element={<MyLists />} />
+                    <Route path="/grocery-list/:listId" element={<GroceryList />} />
+                    <Route path="/shared-lists" element={<SharedLists />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </React.Suspense>
+              </RouteLoadBoundary>
             ) : (
               <Routes>
                 <Route path="/" element={<WelcomeScreen />} />

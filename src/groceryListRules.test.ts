@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth';
 import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, Firestore,
-  getFirestore, getDocFromServer, getDocsFromServer, or, query, setDoc, updateDoc, where, writeBatch,
+  getFirestore, getDocFromServer, getDocsFromServer, or, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { deleteUserProfile, sharingEmailKey, syncUserProfile } from './userLookup';
 
@@ -72,6 +72,64 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     }
     await expect(getDocFromServer(list(outsider.db))).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(getDocFromServer(item(outsider.db))).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('preserves existing list memberships and private last-list profiles when verified accounts register', async () => {
+    const accounts = await Promise.all(['existing-owner', 'existing-recipient'].map(async role => {
+      const { app, auth } = client(role);
+      const email = `${role}-${suffix}@example.test`;
+      const credential = GoogleAuthProvider.credential(JSON.stringify({ sub: `${role}-${suffix}`, email, email_verified: true }));
+      const { user } = await signInWithCredential(auth, credential);
+      return { db: database(app), user, email };
+    }));
+    const [host, guest] = accounts;
+    const lists = collection(host.db, 'groceryLists');
+    const sharedList = doc(lists, `existing-shared-${suffix}`);
+    const privateList = doc(lists, `existing-private-${suffix}`);
+    const existingItem = doc(host.db, 'groceryItems', `existing-item-${suffix}`);
+    await setDoc(sharedList, { ownerId: host.user.uid, name: 'Shared', sharedWith: [guest.user.uid] });
+    await setDoc(privateList, { ownerId: host.user.uid, name: 'Private', sharedWith: [], createdAt: serverTimestamp() });
+    await setDoc(existingItem, { listId: sharedList.id, name: 'Broccoli', checked: false });
+
+    for (const { db, user, email } of accounts) {
+      const profile = doc(db, 'users', user.uid);
+      const legacy = { displayName: 'Test User', email, photoURL: 'https://example.test/photo', lastListId: sharedList.id };
+      await setDoc(profile, legacy);
+      const lookupEmailKey = sharingEmailKey(email);
+      const lookup = doc(db, 'userLookup', lookupEmailKey);
+      expect((await getDocFromServer(lookup)).exists()).toBe(false);
+      await syncUserProfile(db, user);
+      expect((await getDocFromServer(profile)).data()).toEqual({ ...legacy, lookupEmailKey });
+      expect((await getDocFromServer(lookup)).data()).toEqual({ uid: user.uid });
+    }
+
+    const guestList = doc(guest.db, sharedList.path);
+    const guestItem = doc(guest.db, existingItem.path);
+    expect((await getDocFromServer(guestList)).data()?.sharedWith).toEqual([guest.user.uid]);
+    expect((await getDocsFromServer(query(collection(guest.db, 'groceryLists'), where('sharedWith', 'array-contains', guest.user.uid)))).size).toBe(1);
+    expect((await getDocFromServer(guestItem)).exists()).toBe(true);
+    await updateDoc(guestItem, { checked: true });
+    await setDoc(doc(guest.db, 'groceryItems', `existing-list-addition-${suffix}`), { listId: guestList.id, name: 'Milk', checked: false });
+    await expect(updateDoc(guestList, { name: 'Denied' })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDocFromServer(doc(guest.db, 'users', host.user.uid))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDocsFromServer(collection(guest.db, 'users'))).rejects.toMatchObject({ code: 'permission-denied' });
+    await updateDoc(sharedList, { name: 'Renamed' });
+    await updateDoc(privateList, { name: 'Renamed private' });
+  });
+
+  it('preserves legacy post access and allows only the stored owner to delete a post', async () => {
+    const posts = collection(owner.db, 'posts');
+    const post = doc(posts, `legacy-${suffix}`);
+    const anonymous = database(client('legacy-post-reader').app);
+    await expect(setDoc(doc(recipient.db, post.path), { userId: owner.uid })).rejects.toMatchObject({ code: 'permission-denied' });
+    await setDoc(post, { userId: owner.uid });
+    await updateDoc(post, { title: 'Legacy post' });
+    expect((await getDocFromServer(doc(anonymous, post.path))).exists()).toBe(true);
+    expect((await getDocsFromServer(query(posts, where('userId', '==', owner.uid)))).size).toBe(1);
+    await expect(updateDoc(doc(recipient.db, post.path), { userId: recipient.uid })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(deleteDoc(doc(recipient.db, post.path))).rejects.toMatchObject({ code: 'permission-denied' });
+    await deleteDoc(post);
+    expect((await getDocsFromServer(query(posts, where('userId', '==', owner.uid)))).empty).toBe(true);
   });
 
   it('lets recipients add and check items but denies list management and item changes beyond checked', async () => {

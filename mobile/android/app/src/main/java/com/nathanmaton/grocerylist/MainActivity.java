@@ -34,9 +34,20 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (getBridge() != null && getBridge().getWebView().canGoBack()) {
-                    getBridge().getWebView().goBack();
-                    return;
+                if (getBridge() != null) {
+                    WebView webView = getBridge().getWebView();
+                    if ((getBridge().getLocalUrl() + "/privacy.html").equals(webView.getUrl())) {
+                        if (webView.canGoBackOrForward(-1)) {
+                            webView.goBackOrForward(-1);
+                        } else {
+                            webView.evaluateJavascript("window.location.replace('/')", null);
+                        }
+                        return;
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                        return;
+                    }
                 }
 
                 setEnabled(false);

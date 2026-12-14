@@ -179,8 +179,11 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     try {
       const itemRef = doc(db, 'groceryItems', item.id);
       if (remove) await deleteDoc(itemRef);
-      else await updateDoc(itemRef, { checked: !item.checked });
-      if (completesTrip) reviewAfterCompletedTrip();
+      else {
+        const update = updateDoc(itemRef, { checked: !item.checked });
+        if (completesTrip) reviewAfterCompletedTrip();
+        await update;
+      }
     } catch {
       setNotice({ text: remove ? 'Could not remove the item.' : 'Could not update the item.', error: true });
     }

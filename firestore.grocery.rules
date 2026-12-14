@@ -37,6 +37,42 @@ service cloud.firestore {
         && request.auth.token.email.lower().replace('%', '%25').replace('/', '%2f') == emailKey;
     }
 
+    function inviteListPath(listId) {
+      return /databases/$(database)/documents/groceryLists/$(listId);
+    }
+
+    function canInvite(uid, list) {
+      return uid == list.ownerId || uid in list.get('sharedWith', []);
+    }
+
+    function writesInvite(listId) {
+      return request.auth != null
+        && request.resource.data.keys().hasOnly(['listId', 'inviterUid'])
+        && request.resource.data.listId == listId
+        && request.resource.data.inviterUid == request.auth.uid
+        && canInvite(request.auth.uid, get(inviteListPath(listId)).data);
+    }
+
+    function canConsumeInvite(listId, inviterUid) {
+      let path = inviteListPath(listId);
+      let list = get(path).data;
+      return !exists(path) || (ownsList(list)
+        ? getAfter(path).data.get('sharedWith', []) == list.get('sharedWith', [])
+        : !canInvite(inviterUid, list) || request.auth.uid in getAfter(path).data.get('sharedWith', []));
+    }
+
+    function claimsInvite(listId) {
+      let emailKey = request.auth.token.email.lower().replace('%', '%25').replace('/', '%2f');
+      let path = /databases/$(database)/documents/pendingInvites/$(emailKey)/lists/$(listId);
+      let members = resource.data.get('sharedWith', []);
+      return verifiedEmailKey(emailKey)
+        && changedKeys().hasOnly(['sharedWith'])
+        && !(request.auth.uid in members)
+        && request.resource.data.sharedWith == members.concat([request.auth.uid])
+        && exists(path) && !existsAfter(path)
+        && canInvite(get(path).data.inviterUid, resource.data);
+    }
+
     function validLastListId(profile) {
       let lastListId = profile.get('lastListId', null);
       return lastListId == null || lastListId is string;
@@ -53,6 +89,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    match /pendingInvites/{emailKey}/lists/{listId} {
+      allow read: if verifiedEmailKey(emailKey);
+      allow create: if writesInvite(listId);
+      allow update: if writesInvite(listId) && (request.resource.data == resource.data
+        || !canInvite(resource.data.inviterUid, get(inviteListPath(listId)).data));
+      allow delete: if verifiedEmailKey(emailKey)
+        && canConsumeInvite(listId, resource.data.inviterUid);
     }
 
     match /posts/{postId} {
@@ -76,6 +121,7 @@ service cloud.firestore {
       allow update: if receivesList(resource.data)
         && changedKeys().hasOnly(['sharedWith'])
         && request.resource.data.sharedWith == resource.data.sharedWith.removeAll([request.auth.uid]);
+      allow update: if request.auth != null && claimsInvite(listId);
       allow delete: if ownsList(resource.data);
     }
 

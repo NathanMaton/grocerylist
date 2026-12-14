@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, or } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, or } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { deleteGroceryList } from '../deleteGroceryList';
 import { Link } from 'react-router-dom';
@@ -17,22 +17,16 @@ const SharedLists: React.FC = () => {
   const [sharedLists, setSharedLists] = useState<GroceryListData[]>([]);
 
   useEffect(() => {
-    fetchSharedLists();
-  }, []);
-
-  const fetchSharedLists = async () => {
     const user = auth.currentUser;
-    if (user) {
-      console.log("Fetching shared lists for user:", user.uid);
-      const q = query(
-        collection(db, 'groceryLists'),
-        or(
-          where('sharedWith', 'array-contains', user.uid),
-          where('ownerId', '==', user.uid)
-        )
-      );
-      const querySnapshot = await getDocs(q);
-      console.log("Query snapshot size:", querySnapshot.size);
+    if (!user) return;
+    const q = query(
+      collection(db, 'groceryLists'),
+      or(
+        where('sharedWith', 'array-contains', user.uid),
+        where('ownerId', '==', user.uid)
+      )
+    );
+    return onSnapshot(q, querySnapshot => {
       const fetchedLists = querySnapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
@@ -41,10 +35,11 @@ const SharedLists: React.FC = () => {
       const filteredLists = fetchedLists.filter(list => 
         list.ownerId !== user.uid || (list.sharedWith?.length ?? 0) > 0
       );
-      console.log("Fetched shared lists:", filteredLists);
       setSharedLists(filteredLists);
-    }
-  };
+    }, () => {
+      console.warn('Could not load shared grocery lists.');
+    });
+  }, []);
 
   const deleteList = async (listId: string) => {
     await deleteGroceryList(listId);

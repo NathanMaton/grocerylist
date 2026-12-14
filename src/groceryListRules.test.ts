@@ -265,7 +265,8 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     });
     const wrongEmail = verifiedDb('wrong-invite-email', `wrong-${suffix}@example.test`);
     const anonymous = database(client('anonymous-invite').app);
-    for (const db of [owner.db, guest.db, wrongEmail, anonymous]) {
+    await expect(getDocFromServer(invite(owner.db))).rejects.toMatchObject(denied);
+    for (const db of [guest.db, wrongEmail, anonymous]) {
       await expect(getDocFromServer(invite(db))).rejects.toMatchObject(denied);
       await expect(deleteDoc(invite(db))).rejects.toMatchObject(denied);
     }
@@ -287,6 +288,33 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     expect((await getDocFromServer(guestList)).data()?.sharedWith).toEqual([guest.uid]);
     expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
     await claimPendingInvites(verified, { uid: guest.uid, email, emailVerified: true });
+  });
+
+  it('allows an inviter or list owner to revoke a pending invite without reading it', async () => {
+    const email = `revoke-invite-${suffix}@example.test`;
+    const target = doc(owner.db, 'groceryLists', `revoke-invite-${suffix}`);
+    const invite = (db: Firestore) => doc(db, 'pendingInvites', sharingEmailKey(email), 'lists', target.id);
+    const denied = { code: 'permission-denied' };
+    const verified = database(client('revoked-invite-recipient').app, {
+      mockUserToken: { sub: 'revoked-invite-recipient', email, email_verified: true },
+    });
+    await setDoc(target, { name: 'Revoke invite list', ownerId: owner.uid, sharedWith: [recipient.uid, anotherRecipient.uid] });
+    await savePendingInvite(recipient.db, email, target.id, recipient.uid);
+    for (const db of [outsider.db, anotherRecipient.db]) {
+      await expect(deleteDoc(invite(db))).rejects.toMatchObject(denied);
+    }
+    await expect(getDocFromServer(invite(recipient.db))).rejects.toMatchObject(denied);
+
+    const ownerClaim = writeBatch(owner.db);
+    ownerClaim.update(target, { sharedWith: arrayUnion(owner.uid) });
+    ownerClaim.delete(invite(owner.db));
+    await expect(ownerClaim.commit()).rejects.toMatchObject(denied);
+    await deleteDoc(invite(owner.db));
+    expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
+
+    await savePendingInvite(recipient.db, email, target.id, recipient.uid);
+    await deleteDoc(invite(recipient.db));
+    expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
   });
 
   it('accepts member invitations and clears invitations to deleted lists or from removed members', async () => {

@@ -61,6 +61,15 @@ service cloud.firestore {
         : !canInvite(inviterUid, list) || request.auth.uid in getAfter(path).data.get('sharedWith', []));
     }
 
+    function canRevokeInvite(listId, inviterUid) {
+      let path = inviteListPath(listId);
+      let list = get(path).data;
+      return request.auth != null
+        && (request.auth.uid == inviterUid || ownsList(list))
+        && (!exists(path) || !ownsList(list)
+          || getAfter(path).data.get('sharedWith', []) == list.get('sharedWith', []));
+    }
+
     function claimsInvite(listId) {
       let emailKey = request.auth.token.email.lower().replace('%', '%25').replace('/', '%2f');
       let path = /databases/$(database)/documents/pendingInvites/$(emailKey)/lists/$(listId);
@@ -98,6 +107,7 @@ service cloud.firestore {
         || !canInvite(resource.data.inviterUid, get(inviteListPath(listId)).data));
       allow delete: if verifiedEmailKey(emailKey)
         && canConsumeInvite(listId, resource.data.inviterUid);
+      allow delete: if canRevokeInvite(listId, resource.data.inviterUid);
     }
 
     match /posts/{postId} {

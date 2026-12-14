@@ -18,7 +18,8 @@ describe("Profile", () => {
 
     expect(profile).toContain("My Profile");
     expect(profile).toContain("Delete account");
-    expect(profile).toContain("Sign Out");
+    expect(profile).toContain("Sign out");
+    expect(profile).toContain("Privacy policy");
     expect(profile).not.toMatch(/\bposts?\b|\bphotos?\b/i);
   });
 });

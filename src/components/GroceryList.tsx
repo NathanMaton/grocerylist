@@ -11,7 +11,6 @@ import { GroceryItem, GroceryListData } from '../types/groceryTypes';
 import GroceryItemEditor from './GroceryItemEditor';
 import GrocerySharing from './GrocerySharing';
 import GroceryCapture from './GroceryCapture';
-import NavigationMenu from './NavigationMenu';
 
 type ItemDetails = Pick<GroceryItem, 'name' | 'quantity' | 'unit' | 'note'>;
 type Notice = { text: string; error?: boolean };
@@ -246,8 +245,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   const writeDisabled = !itemsReady;
 
   return (
-    <div className="mx-auto mt-10 max-w-md p-4">
-      <NavigationMenu />
+    <div className="mx-auto max-w-md p-4">
       {loadError ? (
         <>
           <p role="alert" className="text-red-700">{loadError}</p>

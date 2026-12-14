@@ -40,7 +40,7 @@ const App: React.FC = () => {
   return (
     <Router>
       <ResetViewportOnNavigation />
-      <Layout>
+      <Layout signedIn={!!user}>
         <div className="app flex flex-col min-h-screen">
           <main className="flex-grow">
             {user && !user.emailVerified && isEmailPasswordUser(user) && (

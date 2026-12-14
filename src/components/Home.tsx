@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
 import { doc, getDoc } from "firebase/firestore";
-import NavigationMenu from "./NavigationMenu";
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -31,7 +30,6 @@ const Home: React.FC = () => {
 
   return (
     <div className="home p-4">
-      <NavigationMenu />
       <h1 className="text-2xl font-bold mb-6">Redirecting...</h1>
     </div>
   );

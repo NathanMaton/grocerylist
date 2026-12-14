@@ -13,14 +13,14 @@ const NavigationMenu: React.FC = () => {
   const [typing, setTyping] = useState(false);
 
   useEffect(() => {
-    // Hide only while the on-screen keyboard is up: the WebView shrinks by its height. A field can stay
+    // Hide only while the on-screen keyboard is up: it shrinks the WebView by well over 100px. A field can stay
     // focused after the keyboard is dismissed, and removing a focused field fires no focusout.
     let full = { width: window.innerWidth, height: window.innerHeight };
     const update = () => {
       const { innerWidth: width, innerHeight: height } = window;
       if (width !== full.width || height > full.height) full = { width, height };
       const focused = !!document.activeElement?.matches('input, textarea, select');
-      setTyping(focused && height < full.height * 0.8);
+      setTyping(focused && height < full.height - 100);
     };
     const updateAfterBlur = () => setTimeout(update);
     document.addEventListener('focusin', update);

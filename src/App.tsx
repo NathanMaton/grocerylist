@@ -11,11 +11,14 @@ import RouteLoadBoundary from "./components/RouteLoadBoundary";
 import { User as FirebaseUser } from "firebase/auth";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { ResetViewportOnNavigation } from "./resetViewportOnNavigation";
+import { recordAppLaunch, trackInstallSource } from "./playStore";
 
 const GroceryList = React.lazy(() => import("./components/GroceryList"));
 const MyLists = React.lazy(() => import("./components/MyLists"));
 const Profile = React.lazy(() => import("./components/Profile"));
 const SharedLists = React.lazy(() => import("./components/SharedLists"));
+
+recordAppLaunch();
 
 const App: React.FC = () => {
   const [user, setUser] = useState<FirebaseUser | null>();
@@ -25,7 +28,9 @@ const App: React.FC = () => {
       setUser(user);
       if (user) {
         const restore = isEmailPasswordUser(user) ? restoreVerifiedEmailProfile(user) : ensureUserProfile(user);
-        void restore.catch(() => {
+        void restore.then(() => trackInstallSource(user.uid).catch(() => {
+          console.warn("Could not record install source.");
+        }), () => {
           console.warn("Could not restore sharing profile.");
         });
       }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { CircleUserRound, ListChecks, Users } from 'lucide-react';
 
@@ -10,6 +10,20 @@ const tabs = [
 
 const NavigationMenu: React.FC = () => {
   const { pathname } = useLocation();
+  const [typing, setTyping] = useState(false);
+
+  useEffect(() => {
+    const update = () => setTyping(!!document.activeElement?.matches('input, textarea, select'));
+    const updateAfterBlur = () => setTimeout(update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', updateAfterBlur);
+    return () => {
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', updateAfterBlur);
+    };
+  }, []);
+
+  if (typing) return null;
 
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 border-t border-gray-200 bg-white" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>

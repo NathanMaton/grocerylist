@@ -44,7 +44,7 @@ const Profile: React.FC<{ user: User }> = ({ user }) => {
       <section className="mb-6 rounded border p-4" aria-labelledby="account-heading">
         <h2 id="account-heading" className="text-lg font-semibold">Account</h2>
         {user.email && <p className="mt-1 break-all text-gray-600">{user.email}</p>}
-        <button type="button" onClick={handleSignOut} className="my-3 rounded border px-4 py-2 font-medium text-gray-800">
+        <button type="button" onClick={handleSignOut} className="my-3 block rounded border px-4 py-2 font-medium text-gray-800">
           Sign out
         </button>
         {confirmDeletion ? (
@@ -64,7 +64,7 @@ const Profile: React.FC<{ user: User }> = ({ user }) => {
             {deletionError && <p role="alert" className="mt-2 text-red-700">{deletionError}</p>}
           </form>
         ) : (
-          <button type="button" onClick={() => { setDeletionError(""); setConfirmDeletion(true); }} className="py-2 text-red-700">
+          <button type="button" onClick={() => { setDeletionError(""); setConfirmDeletion(true); }} className="block py-2 text-red-700">
             Delete account
           </button>
         )}

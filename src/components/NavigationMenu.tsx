@@ -15,11 +15,15 @@ const NavigationMenu: React.FC = () => {
   useEffect(() => {
     const update = () => setTyping(!!document.activeElement?.matches('input, textarea, select'));
     const updateAfterBlur = () => setTimeout(update);
-    document.addEventListener('focusin', update);
+    // Removing a focused field (e.g. saving a rename with Enter) fires no focusout, so also recheck on keyup, pointerup and resize.
+    const events = ['focusin', 'keyup', 'pointerup'] as const;
+    events.forEach(event => document.addEventListener(event, update));
     document.addEventListener('focusout', updateAfterBlur);
+    window.addEventListener('resize', update);
     return () => {
-      document.removeEventListener('focusin', update);
+      events.forEach(event => document.removeEventListener(event, update));
       document.removeEventListener('focusout', updateAfterBlur);
+      window.removeEventListener('resize', update);
     };
   }, []);
 

@@ -13,15 +13,21 @@ const NavigationMenu: React.FC = () => {
   const [typing, setTyping] = useState(false);
 
   useEffect(() => {
-    const update = () => setTyping(!!document.activeElement?.matches('input, textarea, select'));
+    // Hide only while the on-screen keyboard is up: the WebView shrinks by its height. A field can stay
+    // focused after the keyboard is dismissed, and removing a focused field fires no focusout.
+    let full = { width: window.innerWidth, height: window.innerHeight };
+    const update = () => {
+      const { innerWidth: width, innerHeight: height } = window;
+      if (width !== full.width || height > full.height) full = { width, height };
+      const focused = !!document.activeElement?.matches('input, textarea, select');
+      setTyping(focused && height < full.height * 0.8);
+    };
     const updateAfterBlur = () => setTimeout(update);
-    // Removing a focused field (e.g. saving a rename with Enter) fires no focusout, so also recheck on keyup, pointerup and resize.
-    const events = ['focusin', 'keyup', 'pointerup'] as const;
-    events.forEach(event => document.addEventListener(event, update));
+    document.addEventListener('focusin', update);
     document.addEventListener('focusout', updateAfterBlur);
     window.addEventListener('resize', update);
     return () => {
-      events.forEach(event => document.removeEventListener(event, update));
+      document.removeEventListener('focusin', update);
       document.removeEventListener('focusout', updateAfterBlur);
       window.removeEventListener('resize', update);
     };

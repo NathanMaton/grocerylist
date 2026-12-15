@@ -1,11 +1,18 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import { arrayRemove, arrayUnion, doc, getDocFromServer, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
+import { savePendingInvite } from '../pendingInvites';
 import { GroceryListData } from '../types/groceryTypes';
 import { sharingEmailKey } from '../userLookup';
 
+const inviteText = 'I shared our grocery list with you on Out of Broccoli: https://play.google.com/store/apps/details?id=com.nathanmaton.grocerylist&referrer=utm_source%3Dinvite';
+
 export default function GrocerySharing({ list }: { list: GroceryListData }) {
   const [email, setEmail] = useState('');
+  const [inviteEmail, setInviteEmail] = useState<string>();
+  const [showInviteText, setShowInviteText] = useState(false);
   const [labels, setLabels] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
@@ -19,11 +26,13 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
     if (!address) return;
     setBusy(true);
     setMessage(undefined);
+    setInviteEmail(undefined);
+    setShowInviteText(false);
     try {
       const match = await getDocFromServer(doc(db, 'userLookup', sharingEmailKey(address)));
       const recipient = match.data()?.uid;
       if (typeof recipient !== 'string' || !recipient) {
-        setMessage({ text: 'User not found. Check the email and ask them to verify it and sign in.', error: true });
+        setInviteEmail(address);
       } else if (recipient === list.ownerId) {
         setMessage({ text: 'This person already has access to the list.' });
       } else {
@@ -37,6 +46,32 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
       }
     } catch {
       setMessage({ text: 'Could not share this list. Please try again.', error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const invite = async () => {
+    const inviter = auth.currentUser;
+    if (!inviteEmail || !inviter) return;
+    setBusy(true);
+    setMessage(undefined);
+    const options = { text: inviteText };
+    const nativeShare = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Share');
+    const shareOnWeb = !nativeShare && navigator.share
+      ? navigator.share(options).then(() => true, () => false)
+      : Promise.resolve(false);
+    try {
+      await savePendingInvite(db, inviteEmail, list.id, inviter.uid);
+      const shared = nativeShare
+        ? await Share.share(options).then(() => true, () => false)
+        : await shareOnWeb;
+      setEmail('');
+      setInviteEmail(undefined);
+      setShowInviteText(!shared);
+      setMessage({ text: `Invite saved for ${inviteEmail}.` });
+    } catch {
+      setMessage({ text: 'Could not save the invite. Please try again.', error: true });
     } finally {
       setBusy(false);
     }
@@ -78,12 +113,22 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
           aria-label="Email to share with"
           required
           value={email}
-          onChange={event => setEmail(event.target.value)}
+          disabled={busy}
+          onChange={event => {
+            setEmail(event.target.value);
+            setInviteEmail(undefined);
+            setShowInviteText(false);
+          }}
           className="min-w-0 flex-1 rounded-l border p-2"
           placeholder="Email to share with"
         />
         <button type="submit" disabled={busy} className="rounded-r bg-green-700 p-2 text-white disabled:opacity-50">Share</button>
       </form>
+      {inviteEmail && <div className="mt-2 text-sm">
+        <p>This email isn't registered for sharing yet.</p>
+        <button type="button" disabled={busy} onClick={invite} className="mt-2 rounded bg-green-700 px-3 py-2 text-white disabled:opacity-50">Invite them</button>
+      </div>}
+      {showInviteText && <textarea className="mt-2 w-full rounded border p-2 text-sm" aria-label="Copy invitation message" readOnly rows={4} value={inviteText} />}
       {message && <p role={message.error ? 'alert' : 'status'} className={`mt-2 text-sm ${message.error ? 'text-red-700' : 'text-green-800'}`}>{message.text}</p>}
     </section>
   );

@@ -9,6 +9,7 @@ import {
   getFirestore, getDocFromServer, getDocsFromServer, or, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { deleteUserProfile, sharingEmailKey, syncUserProfile } from './userLookup';
+import { claimPendingInvites, savePendingInvite } from './pendingInvites';
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -244,5 +245,96 @@ describe.skipIf(!authHost || !firestoreHost)('grocery sharing Firestore rules', 
     expect((await getDocFromServer(lookup)).exists()).toBe(false);
     expect((await getDocFromServer(doc(owner.db, 'userLookup', sharingEmailKey(changedEmail)))).data())
       .toEqual({ uid: user.uid });
+  });
+
+  it('claims a case-insensitive invite only with the matching verified email and only adds that user', async () => {
+    const email = `invited-${suffix}@example.test`;
+    const key = sharingEmailKey(email);
+    const targetList = doc(owner.db, 'groceryLists', `invite-list-${suffix}`);
+    const invite = (db: Firestore) => doc(db, 'pendingInvites', key, 'lists', targetList.id);
+    const denied = { code: 'permission-denied' };
+    await setDoc(targetList, { name: 'Invite list', ownerId: owner.uid });
+    await expect(savePendingInvite(outsider.db, email, targetList.id, outsider.uid)).rejects.toMatchObject(denied);
+    await expect(savePendingInvite(owner.db, email, targetList.id, outsider.uid)).rejects.toMatchObject(denied);
+    await savePendingInvite(owner.db, email.toUpperCase(), targetList.id, owner.uid);
+    await savePendingInvite(owner.db, email, targetList.id, owner.uid);
+
+    const guest = await account('invited');
+    const verifiedDb = (role: string, address: string) => database(client(role).app, {
+      mockUserToken: { sub: guest.uid, email: address, email_verified: true },
+    });
+    const wrongEmail = verifiedDb('wrong-invite-email', `wrong-${suffix}@example.test`);
+    const anonymous = database(client('anonymous-invite').app);
+    await expect(getDocFromServer(invite(owner.db))).rejects.toMatchObject(denied);
+    for (const db of [guest.db, wrongEmail, anonymous]) {
+      await expect(getDocFromServer(invite(db))).rejects.toMatchObject(denied);
+      await expect(deleteDoc(invite(db))).rejects.toMatchObject(denied);
+    }
+    await claimPendingInvites(guest.db, guest.user);
+    await expect(getDocFromServer(doc(guest.db, targetList.path))).rejects.toMatchObject(denied);
+
+    const verified = verifiedDb('verified-invite-email', email.toUpperCase());
+    const guestList = doc(verified, targetList.path);
+    expect((await getDocFromServer(invite(verified))).data()).toEqual({ listId: targetList.id, inviterUid: owner.uid });
+    await expect(getDocFromServer(guestList)).rejects.toMatchObject(denied);
+    await expect(updateDoc(guestList, { sharedWith: arrayUnion(guest.uid) })).rejects.toMatchObject(denied);
+    await expect(deleteDoc(invite(verified))).rejects.toMatchObject(denied);
+    const malicious = writeBatch(verified);
+    malicious.update(guestList, { sharedWith: arrayUnion(guest.uid, outsider.uid) });
+    malicious.delete(invite(verified));
+    await expect(malicious.commit()).rejects.toMatchObject(denied);
+
+    await claimPendingInvites(verified, { uid: guest.uid, email, emailVerified: true });
+    expect((await getDocFromServer(guestList)).data()?.sharedWith).toEqual([guest.uid]);
+    expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
+    await claimPendingInvites(verified, { uid: guest.uid, email, emailVerified: true });
+  });
+
+  it('allows an inviter or list owner to revoke a pending invite without reading it', async () => {
+    const email = `revoke-invite-${suffix}@example.test`;
+    const target = doc(owner.db, 'groceryLists', `revoke-invite-${suffix}`);
+    const invite = (db: Firestore) => doc(db, 'pendingInvites', sharingEmailKey(email), 'lists', target.id);
+    const denied = { code: 'permission-denied' };
+    const verified = database(client('revoked-invite-recipient').app, {
+      mockUserToken: { sub: 'revoked-invite-recipient', email, email_verified: true },
+    });
+    await setDoc(target, { name: 'Revoke invite list', ownerId: owner.uid, sharedWith: [recipient.uid, anotherRecipient.uid] });
+    await savePendingInvite(recipient.db, email, target.id, recipient.uid);
+    for (const db of [outsider.db, anotherRecipient.db]) {
+      await expect(deleteDoc(invite(db))).rejects.toMatchObject(denied);
+    }
+    await expect(getDocFromServer(invite(recipient.db))).rejects.toMatchObject(denied);
+
+    const ownerClaim = writeBatch(owner.db);
+    ownerClaim.update(target, { sharedWith: arrayUnion(owner.uid) });
+    ownerClaim.delete(invite(owner.db));
+    await expect(ownerClaim.commit()).rejects.toMatchObject(denied);
+    await deleteDoc(invite(owner.db));
+    expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
+
+    await savePendingInvite(recipient.db, email, target.id, recipient.uid);
+    await deleteDoc(invite(recipient.db));
+    expect((await getDocFromServer(invite(verified))).exists()).toBe(false);
+  });
+
+  it('accepts member invitations and clears invitations to deleted lists or from removed members', async () => {
+    const email = `later-invited-${suffix}@example.test`;
+    const guest = { uid: `later-invited-${suffix}`, email, emailVerified: true };
+    const verified = database(client('later-verified').app, {
+      mockUserToken: { sub: guest.uid, email, email_verified: true },
+    });
+    const docs = ['live', 'deleted', 'revoked', 'existing'].map(kind => doc(owner.db, 'groceryLists', `${kind}-${suffix}`));
+    for (const ref of docs) {
+      await setDoc(ref, { name: ref.id, ownerId: owner.uid, sharedWith: [recipient.uid] });
+      await savePendingInvite(recipient.db, email, ref.id, recipient.uid);
+    }
+    await deleteDoc(docs[1]);
+    await updateDoc(docs[2], { sharedWith: [] });
+    await updateDoc(docs[3], { sharedWith: arrayUnion(guest.uid) });
+    await claimPendingInvites(verified, guest);
+    expect((await getDocFromServer(doc(verified, docs[0].path))).data()?.sharedWith).toEqual([recipient.uid, guest.uid]);
+    expect((await getDocFromServer(docs[2])).data()?.sharedWith).toEqual([]);
+    expect((await getDocFromServer(docs[3])).data()?.sharedWith).toEqual([recipient.uid, guest.uid]);
+    expect((await getDocsFromServer(collection(verified, 'pendingInvites', sharingEmailKey(email), 'lists'))).empty).toBe(true);
   });
 });

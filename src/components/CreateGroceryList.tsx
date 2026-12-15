@@ -25,7 +25,7 @@ const CreateGroceryList: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto mt-10 p-4">
+    <div className="max-w-md mx-auto p-4">
       <h2 className="text-2xl font-bold mb-6">Create New Grocery List</h2>
       <form onSubmit={handleSubmit}>
         <input

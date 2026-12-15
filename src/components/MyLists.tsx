@@ -3,7 +3,6 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { deleteGroceryList } from '../deleteGroceryList';
 import { Link, useNavigate } from 'react-router-dom';
-import NavigationMenu from './NavigationMenu';
 import DeleteListButton from './DeleteListButton';
 
 interface GroceryListData {
@@ -39,18 +38,17 @@ const MyLists: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto mt-10 p-4">
-      <NavigationMenu />
+    <div className="max-w-md mx-auto p-4">
       <h2 className="text-2xl font-bold mb-6">My Grocery Lists</h2>
       {lists.length === 0 ? (
         <p>You haven't created any lists yet.</p>
       ) : (
         <ul>
           {lists.map((list) => (
-            <li key={list.id} className="mb-2 flex flex-wrap justify-between items-center">
+            <li key={list.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white">
               <Link 
                 to={`/grocery-list/${list.id}`} 
-                className="text-blue-600 hover:text-blue-800 hover:underline"
+                className="min-w-0 flex-1 break-words px-4 py-3 font-medium text-gray-900"
               >
                 {list.name}
               </Link>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, Users, CheckSquare, ChevronRight } from 'lucide-react';
+import { ShoppingCart, Users, CheckSquare } from 'lucide-react';
 import logo from '../assets/logo.png'; // Import the logo
 import GoogleSignInButton from './GoogleSignInButton';
 import EmailSignIn from './EmailSignIn';
@@ -24,20 +24,16 @@ const WelcomeScreen: React.FC = () => {
           </div>
           <div className="md:w-1/2 md:pl-8">
             <h2 className="text-2xl font-semibold mb-4 text-gray-800">Why choose Out of Broccoli?</h2>
-            <div className="space-y-4 mb-6">
+            <div className="space-y-4">
               <Feature icon={<ShoppingCart className="text-green-500" />} text="Create and manage multiple grocery lists" />
               <Feature icon={<Users className="text-blue-500" />} text="Share lists with family and friends" />
               <Feature icon={<CheckSquare className="text-purple-500" />} text="Check off items as you shop" />
-            </div>
-            <div className="bg-gray-100 p-4 rounded-lg">
-              <h3 className="text-lg font-semibold mb-2 text-gray-800">What our users say:</h3>
-              <p className="text-gray-600 italic">"Out of Broccoli has revolutionized the way I shop for groceries. It's a game-changer!" - Sarah K.</p>
             </div>
           </div>
         </div>
       </div>
       <div className="mt-8 text-white text-center">
-        <p>Join over 100 happy users today!</p>
+        <p>Free, no ads</p>
       </div>
     </div>
   );

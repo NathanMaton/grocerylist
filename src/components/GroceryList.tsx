@@ -6,6 +6,7 @@ import { auth, db } from '../firebase';
 import { staples } from '../groceryCatalog';
 import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory, recordHistory, saveHistory } from '../groceryEntry';
 import { groceryListAccess } from '../groceryListAccess';
+import { formatListForShare, shareListText } from '../groceryListShare';
 import { clearLastListIfCurrent } from '../lastGroceryList';
 import { reviewAfterCompletedTrip } from '../playStore';
 import { GroceryItem, GroceryListData } from '../types/groceryTypes';
@@ -34,6 +35,7 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
   const [editingItem, setEditingItem] = useState<string>();
   const [newListName, setNewListName] = useState<string>();
   const [renaming, setRenaming] = useState(false);
+  const [sendingList, setSendingList] = useState(false);
   const [notice, setNotice] = useState<Notice>();
   const isOwner = !!list && groceryListAccess(list, uid) === 'owner';
 
@@ -207,6 +209,22 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     }
   };
 
+  const shareText = list && itemsReady ? formatListForShare(list.name, items) : '';
+  const sendList = async () => {
+    if (!shareText || sendingList) return;
+    setSendingList(true);
+    setNotice(undefined);
+    try {
+      if (await shareListText(shareText) === 'copied') {
+        setNotice({ text: 'List copied to clipboard.' });
+      }
+    } catch {
+      setNotice({ text: 'Could not send the list. Please try again.', error: true });
+    } finally {
+      setSendingList(false);
+    }
+  };
+
   const renderItems = (checked: boolean) => {
     const section = items.filter(item => item.checked === checked);
     if (!section.length) return <p className="text-sm text-gray-600">{checked ? 'Nothing checked off yet.' : 'Nothing to buy yet.'}</p>;
@@ -325,7 +343,12 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
               {staples.map(({ name, items }) => <button type="button" key={name} className="rounded bg-blue-50 px-3 py-2 text-sm text-blue-900 disabled:opacity-50" disabled={writeDisabled} onClick={() => addStaples(items)}>Add {name}</button>)}
             </div>
           </details>
-          <h3 className="mb-2 mt-6 text-xl font-semibold">To Buy</h3>
+          <div className="mb-2 mt-6 flex items-center justify-between gap-2">
+            <h3 className="text-xl font-semibold">To Buy</h3>
+            <button type="button" disabled={!shareText || sendingList} onClick={sendList} className="rounded bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50">
+              Send list
+            </button>
+          </div>
           {itemsReady ? renderItems(false) : <p className="text-sm text-gray-600">Items unavailable while loading or offline.</p>}
           <h3 className="mb-2 mt-6 text-xl font-semibold">Checked Off</h3>
           <div className="rounded-lg bg-gray-100 p-4">{itemsReady && renderItems(true)}</div>

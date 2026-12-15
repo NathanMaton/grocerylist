@@ -7,6 +7,7 @@ import { staples } from '../groceryCatalog';
 import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory, recordHistory, saveHistory } from '../groceryEntry';
 import { groceryListAccess } from '../groceryListAccess';
 import { clearLastListIfCurrent } from '../lastGroceryList';
+import { reviewAfterCompletedTrip } from '../playStore';
 import { GroceryItem, GroceryListData } from '../types/groceryTypes';
 import GroceryItemEditor from './GroceryItemEditor';
 import GrocerySharing from './GrocerySharing';
@@ -173,10 +174,15 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
 
   const changeItem = async (item: GroceryItem, remove = false) => {
     if (remove && !isOwner) return;
+    const completesTrip = !remove && !item.checked && items.every(other => other.id === item.id || other.checked);
     try {
       const itemRef = doc(db, 'groceryItems', item.id);
       if (remove) await deleteDoc(itemRef);
-      else await updateDoc(itemRef, { checked: !item.checked });
+      else {
+        const update = updateDoc(itemRef, { checked: !item.checked });
+        if (completesTrip) reviewAfterCompletedTrip();
+        await update;
+      }
     } catch {
       setNotice({ text: remove ? 'Could not remove the item.' : 'Could not update the item.', error: true });
     }

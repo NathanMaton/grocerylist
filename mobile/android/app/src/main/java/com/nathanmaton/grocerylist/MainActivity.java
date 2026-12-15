@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
                 webContentVisible = true;
             }
         });
+        registerPlugin(PlayStorePlugin.class);
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

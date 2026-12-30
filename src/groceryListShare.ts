@@ -13,10 +13,10 @@ export function formatListForShare(listName: string, items: readonly GroceryItem
   return [listName, lines.join('\n'), footer].join('\n\n');
 }
 
-export async function shareListText(text: string) {
+export async function shareListText(text: string, dialogTitle?: string) {
   if (Capacitor.getPlatform() === 'android') {
     try {
-      await Share.share({ text });
+      await Share.share(dialogTitle ? { text, dialogTitle } : { text });
     } catch (error) {
       if (error instanceof Error && error.message === 'Share canceled') return 'canceled';
       throw error;

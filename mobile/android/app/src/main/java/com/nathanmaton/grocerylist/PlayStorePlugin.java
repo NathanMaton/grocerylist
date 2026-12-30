@@ -1,5 +1,8 @@
 package com.nathanmaton.grocerylist;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.RemoteException;
 import com.android.installreferrer.api.InstallReferrerClient;
 import com.android.installreferrer.api.InstallReferrerStateListener;
@@ -12,9 +15,33 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.play.core.review.ReviewManager;
 import com.google.android.play.core.review.ReviewManagerFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 @CapacitorPlugin(name = "PlayStore")
 public class PlayStorePlugin extends Plugin {
+    @PluginMethod
+    public void openListing(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("https://play.google.com/store/apps/details?id=com.nathanmaton.")) {
+            call.reject("Invalid Google Play listing URL");
+            return;
+        }
+        try {
+            launchListing(Uri.parse(url), getActivity()::startActivity);
+            call.resolve();
+        } catch (ActivityNotFoundException error) {
+            call.reject("Google Play and a web browser are unavailable", error);
+        }
+    }
+
+    static void launchListing(Uri url, Consumer<Intent> launch) {
+        try {
+            launch.accept(new Intent(Intent.ACTION_VIEW, url).setPackage("com.android.vending"));
+        } catch (ActivityNotFoundException error) {
+            launch.accept(new Intent(Intent.ACTION_VIEW, url));
+        }
+    }
+
     @PluginMethod
     public void requestReview(PluginCall call) {
         ReviewManager manager = ReviewManagerFactory.create(getContext());

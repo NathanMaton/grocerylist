@@ -6,9 +6,10 @@ import { recordCompletedTrip, recordLaunch } from './reviewPrompt';
 interface PlayStorePlugin {
   requestReview(): Promise<void>;
   getInstallReferrer(): Promise<InstallReferrer>;
+  openListing(options: { url: string }): Promise<void>;
 }
 
-const PlayStore = registerPlugin<PlayStorePlugin>('PlayStore');
+export const PlayStore = registerPlugin<PlayStorePlugin>('PlayStore');
 const android = () => Capacitor.getPlatform() === 'android';
 
 export function recordAppLaunch() {

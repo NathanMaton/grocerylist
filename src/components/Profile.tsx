@@ -3,12 +3,15 @@ import { User, signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
 import { deleteAccount } from "../deleteAccount";
+import { crossPromoApps, openAppListing, OOB_SHARE_TEXT, OOB_SHARE_TITLE } from "../crossPromo";
+import { shareListText } from "../groceryListShare";
 
 const Profile: React.FC<{ user: User }> = ({ user }) => {
   const [confirmDeletion, setConfirmDeletion] = useState(false);
   const [deletionPassword, setDeletionPassword] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deletionError, setDeletionError] = useState("");
+  const [promoNotice, setPromoNotice] = useState("");
   const navigate = useNavigate();
   const verifyWithPassword = user.providerData.some(provider => provider.providerId === "password") &&
     !user.providerData.some(provider => provider.providerId === "google.com");
@@ -35,6 +38,26 @@ const Profile: React.FC<{ user: User }> = ({ user }) => {
       navigate("/", { replace: true });
     } catch (error) {
       console.error("Error signing out:", error);
+    }
+  };
+
+  const handleShareApp = async () => {
+    setPromoNotice("");
+    try {
+      if (await shareListText(OOB_SHARE_TEXT, OOB_SHARE_TITLE) === "copied") {
+        setPromoNotice("Link copied");
+      }
+    } catch {
+      setPromoNotice("Could not share the app. Please try again.");
+    }
+  };
+
+  const handleOpenApp = async (url: string) => {
+    setPromoNotice("");
+    try {
+      await openAppListing(url);
+    } catch {
+      setPromoNotice("Could not open the Google Play listing.");
     }
   };
 
@@ -68,6 +91,24 @@ const Profile: React.FC<{ user: User }> = ({ user }) => {
             Delete account
           </button>
         )}
+      </section>
+      <section className="mb-6 rounded border p-4" aria-labelledby="share-apps-heading">
+        <h2 id="share-apps-heading" className="text-lg font-semibold">Share &amp; more apps</h2>
+        <button type="button" onClick={handleShareApp} className="my-3 block rounded border px-4 py-2 font-medium text-gray-800">
+          {OOB_SHARE_TITLE}
+        </button>
+        <h3 className="font-semibold">More free, ad-free apps</h3>
+        <ul>
+          {crossPromoApps.map(({ name, description, url }) => (
+            <li key={name}>
+              <button type="button" onClick={() => handleOpenApp(url)} className="mt-2 block w-full rounded border px-4 py-2 text-left text-gray-800">
+                <span className="block font-medium">{name}</span>
+                <span className="block text-sm text-gray-600">{description}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p role="status" className={promoNotice ? "mt-2 text-sm" : "sr-only"}>{promoNotice}</p>
       </section>
       <a href="/privacy.html" className="text-gray-600 underline">Privacy policy</a>
     </div>

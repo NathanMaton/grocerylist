@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { db } from './firebase';
 import { InstallReferrer, recordInstallSource } from './installSource';
-import { recordCompletedTrip, recordLaunch } from './reviewPrompt';
+import { recordCompletedTrip, recordSharedList } from './reviewPrompt';
 
 interface PlayStorePlugin {
   requestReview(): Promise<void>;
@@ -12,14 +12,23 @@ interface PlayStorePlugin {
 export const PlayStore = registerPlugin<PlayStorePlugin>('PlayStore');
 const android = () => Capacitor.getPlatform() === 'android';
 
-export function recordAppLaunch() {
-  if (android()) recordLaunch(window.localStorage);
+function requestReviewAfter(record: typeof recordCompletedTrip) {
+  if (!android()) return;
+  try {
+    if (record(window.localStorage)) {
+      void PlayStore.requestReview().catch(() => undefined);
+    }
+  } catch {
+    return;
+  }
 }
 
 export function reviewAfterCompletedTrip() {
-  if (android() && recordCompletedTrip(window.localStorage)) {
-    void PlayStore.requestReview().catch(() => undefined);
-  }
+  requestReviewAfter(recordCompletedTrip);
+}
+
+export function reviewAfterSharedList() {
+  requestReviewAfter(recordSharedList);
 }
 
 export function trackInstallSource(uid: string) {

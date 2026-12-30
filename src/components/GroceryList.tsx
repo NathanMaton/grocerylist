@@ -8,7 +8,7 @@ import { findSuggestions, frequentItems, missingStaples, parseItem, readHistory,
 import { groceryListAccess } from '../groceryListAccess';
 import { formatListForShare, shareListText } from '../groceryListShare';
 import { clearLastListIfCurrent } from '../lastGroceryList';
-import { reviewAfterCompletedTrip } from '../playStore';
+import { reviewAfterCompletedTrip, reviewAfterSharedList } from '../playStore';
 import { GroceryItem, GroceryListData } from '../types/groceryTypes';
 import GroceryItemEditor from './GroceryItemEditor';
 import GrocerySharing from './GrocerySharing';
@@ -215,7 +215,9 @@ function ListScreen({ listId, uid }: { listId: string; uid: string }) {
     setSendingList(true);
     setNotice(undefined);
     try {
-      if (await shareListText(shareText) === 'copied') {
+      const result = await shareListText(shareText);
+      if (result === 'shared' || result === 'copied') reviewAfterSharedList();
+      if (result === 'copied') {
         setNotice({ text: 'List copied to clipboard.' });
       }
     } catch {

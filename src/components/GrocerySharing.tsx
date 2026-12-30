@@ -4,6 +4,7 @@ import { Share } from '@capacitor/share';
 import { arrayRemove, arrayUnion, doc, getDocFromServer, onSnapshot, updateDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { savePendingInvite } from '../pendingInvites';
+import { reviewAfterSharedList } from '../playStore';
 import { GroceryListData } from '../types/groceryTypes';
 import { sharingEmailKey } from '../userLookup';
 
@@ -41,6 +42,7 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
         batch.set(doc(db, 'users', list.ownerId), { sharingLabels: { [recipient]: address } }, { merge: true });
         if (!alreadyShared) batch.update(doc(db, 'groceryLists', list.id), { sharedWith: arrayUnion(recipient) });
         await batch.commit();
+        if (!alreadyShared) reviewAfterSharedList();
         setEmail('');
         setMessage({ text: alreadyShared ? 'This person already has access to the list.' : 'List shared.' });
       }
@@ -66,6 +68,7 @@ export default function GrocerySharing({ list }: { list: GroceryListData }) {
       const shared = nativeShare
         ? await Share.share(options).then(() => true, () => false)
         : await shareOnWeb;
+      reviewAfterSharedList();
       setEmail('');
       setInviteEmail(undefined);
       setShowInviteText(!shared);

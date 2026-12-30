@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { minimumTripGap, recordCompletedTrip, recordLaunch, reviewInterval } from './reviewPrompt';
+import { recordCompletedTrip, recordSharedList } from './reviewPrompt';
 
 let values: Map<string, string>;
 const storage = {
@@ -8,52 +8,59 @@ const storage = {
 };
 const day = 24 * 60 * 60 * 1000;
 const start = Date.UTC(2026, 11, 1);
+const key = 'outOfBroccoli.reviewPrompt';
 
 beforeEach(() => { values = new Map(); });
 
-function trips(count: number, from = start) {
-  return Array.from({ length: count }, (_, i) => recordCompletedTrip(storage, from + i * day));
-}
-
-it('asks for a review after the third completed trip', () => {
-  recordLaunch(storage);
-  recordLaunch(storage);
-  expect(trips(3)).toEqual([false, false, true]);
+it('asks after the very first completed trip with no launch history', () => {
+  expect(recordCompletedTrip(storage, start)).toBe(true);
+  expect(values.get(key)).toBe(JSON.stringify({ lastPromptAt: start }));
 });
 
-it('never asks during the first launch', () => {
-  recordLaunch(storage);
-  expect(trips(4)).toEqual([false, false, false, false]);
-  recordLaunch(storage);
-  expect(recordCompletedTrip(storage, start + 5 * day)).toBe(true);
+it('asks after the very first shared list with no trips or launch history', () => {
+  expect(recordSharedList(storage, start)).toBe(true);
+  expect(values.get(key)).toBe(JSON.stringify({ lastPromptAt: start }));
 });
 
-it('asks at most once every 90 days', () => {
-  recordLaunch(storage);
-  recordLaunch(storage);
-  expect(trips(3)).toEqual([false, false, true]);
-  const asked = start + 2 * day;
-  expect(recordCompletedTrip(storage, asked + reviewInterval - day)).toBe(false);
-  expect(recordCompletedTrip(storage, asked + reviewInterval)).toBe(true);
+it('never asks again after a trip, even after the previous cooldown', () => {
+  expect(recordCompletedTrip(storage, start)).toBe(true);
+  expect(recordCompletedTrip(storage, start + 91 * day)).toBe(false);
+  expect(recordSharedList(storage, start + 92 * day)).toBe(false);
+  expect(values.get(key)).toBe(JSON.stringify({ lastPromptAt: start }));
 });
 
-it('counts re-checking the last item within an hour as the same trip', () => {
-  recordLaunch(storage);
-  recordLaunch(storage);
-  expect(trips(2)).toEqual([false, false]);
-  const third = start + 2 * day;
-  expect(recordCompletedTrip(storage, third)).toBe(true);
-  values.clear();
-  recordLaunch(storage);
-  recordLaunch(storage);
-  recordCompletedTrip(storage, start);
-  recordCompletedTrip(storage, start + minimumTripGap / 2);
-  expect(recordCompletedTrip(storage, start + minimumTripGap / 2 + 1)).toBe(false);
+it('never asks again after sharing, even after the previous cooldown', () => {
+  expect(recordSharedList(storage, start)).toBe(true);
+  expect(recordSharedList(storage, start + 91 * day)).toBe(false);
+  expect(recordCompletedTrip(storage, start + 92 * day)).toBe(false);
+});
+
+it('respects a legacy lastPromptAt and leaves the stored state alone', () => {
+  const legacy = JSON.stringify({ launches: 2, trips: 3, lastTripAt: start, lastPromptAt: start });
+  values.set(key, legacy);
+  expect(recordCompletedTrip(storage, start + 91 * day)).toBe(false);
+  expect(recordSharedList(storage, start + 91 * day)).toBe(false);
+  expect(values.get(key)).toBe(legacy);
+});
+
+it('asks on the next qualifying action if a legacy user was not previously prompted', () => {
+  values.set(key, JSON.stringify({ launches: 1, trips: 1, lastTripAt: start }));
+  expect(recordCompletedTrip(storage, start + 1)).toBe(true);
 });
 
 it('starts over when the saved state is unreadable', () => {
-  values.set('outOfBroccoli.reviewPrompt', '{not json');
-  recordLaunch(storage);
-  recordLaunch(storage);
-  expect(trips(3)).toEqual([false, false, true]);
+  values.set(key, '{not json');
+  expect(recordCompletedTrip(storage, start)).toBe(true);
+  expect(values.get(key)).toBe(JSON.stringify({ lastPromptAt: start }));
+  expect(recordSharedList(storage, start + day)).toBe(false);
+});
+
+it('does not ask if the prompt timestamp cannot be saved', () => {
+  const failingStorage = {
+    ...storage,
+    setItem: () => { throw new Error('storage is full'); },
+  };
+  expect(recordCompletedTrip(failingStorage, start)).toBe(false);
+  expect(recordSharedList(failingStorage, start + day)).toBe(false);
+  expect(values.has(key)).toBe(false);
 });

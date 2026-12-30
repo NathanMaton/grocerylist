@@ -50,6 +50,12 @@ describe('shareListText', () => {
     await expect(shareListText(text)).resolves.toBe('canceled');
   });
 
+  it('passes a custom chooser title without adding a subject to the shared text', async () => {
+    getPlatform.mockReturnValue('android');
+    await expect(shareListText(text, 'Share Out of Broccoli')).resolves.toBe('shared');
+    expect(nativeShare).toHaveBeenCalledWith({ text, dialogTitle: 'Share Out of Broccoli' });
+  });
+
   it('uses the browser share sheet when available', async () => {
     const share = vi.fn();
     const canShare = vi.fn().mockReturnValue(true);
